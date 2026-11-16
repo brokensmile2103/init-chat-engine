@@ -4,7 +4,7 @@ Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.3.9
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -173,6 +173,15 @@ Yes (since 1.3.9). Add the `room` attribute: `[init_chatbox room="vip"]`. Rooms 
 Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs` table. Use any WordPress backup plugin or database backup tool.
 
 == Changelog ==
+
+= 1.4.0 – November 16, 2026 =
+- New: smart time grouping, Messenger-style. Timestamps are no longer repeated on every message. A time label ("Today, 14:05", "Yesterday, 09:30", "Mon 08:15", "12 Oct, 20:00") appears in the middle of the chat only when a message arrives 30+ minutes after the previous one or on a new day. It works for live messages and when loading older messages, and the labels keep refreshing on their own (e.g. "Today" becomes "Yesterday" after midnight). Always on, no setting needed; it is computed in the browser from data already sent, so there are no extra requests. Dates follow the site language and the visitor's time zone
+- New: the exact date and time of each message is shown in a custom tooltip when hovering the message (tap it on touch devices). It appears next to the bubble, adapts to light/dark themes and never covers the sender name. The existing "Show message timestamps" setting (and the `show_timestamps` shortcode attribute) still turns both the time labels and the tooltip on or off
+- New: **Show my messages on the right** option under Settings → Basic. When enabled, the sender's own messages are aligned to the right side of the chatbox (avatar and name on the right, bubble on the right), like most messaging apps. Messages from other people stay on the left. Disabled by default, so existing chatboxes keep their layout until you turn it on. The extra CSS is only applied when the option is enabled
+- Improvement: message bubbles now shrink to fit their content instead of always stretching to the full width. The signature 20px indent of your own messages is kept (on the left by default, on the right when "Show my messages on the right" is enabled)
+- Fix: the `[init_chat_stats]` widget values were misaligned (the number drifted depending on the length of the note next to it). Labels, numbers and notes now line up in clean columns across all rows
+- Developer: the `.init-chatbox-meta-time` element is no longer rendered inside each message; custom themes that style or read it should use the new `.init-chatbox-time-divider` element and the `data-ts` attribute (timestamp in milliseconds) on `.init-chatbox-message` instead
+- New translatable strings for the new option (Vietnamese translation updated)
 
 = 1.3.9 – October 2, 2026 =
 - Fix: open chat tabs could get stuck and stop receiving new messages until the page was reloaded (polling kept requesting the same `after_id`), on sites with a persistent object cache such as Redis or Memcached. A slow poll request that read the database just before a new message was sent could write its outdated "latest message ID" into the shared cache *after* the new message had cleared it, so every client already at that ID was told there was nothing new. Frontend cache entries are now tagged with a generation token that changes on every message change, so a late write can never hide newer messages. Reproduced and verified fixed against a real Redis object cache under concurrent requests

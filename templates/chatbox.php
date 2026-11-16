@@ -55,6 +55,9 @@ if ( isset( $atts['show_timestamps'] ) ) {
 }
 
 $wrapper_classes = $container_class;
+if ( ! empty( $settings['own_messages_right'] ) ) {
+	$wrapper_classes .= ' init-chatbox-own-right';
+}
 if ( $is_account_age_blocked ) {
 	$wrapper_classes .= ' init-chatbox-age-blocked';
 }

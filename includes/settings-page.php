@@ -94,6 +94,7 @@ function init_plugin_suite_chat_engine_sanitize_basic_settings( $input ) {
 	$sanitized['enable_sounds']        = ! empty( $input['enable_sounds'] ) ? 1 : 0;
 	$sanitized['show_avatars']         = ! empty( $input['show_avatars'] ) ? 1 : 0;
 	$sanitized['show_timestamps']      = ! empty( $input['show_timestamps'] ) ? 1 : 0;
+	$sanitized['own_messages_right']   = ! empty( $input['own_messages_right'] ) ? 1 : 0;
 
 	// Message limits.
 	$max = isset( $input['max_messages'] ) ? absint( $input['max_messages'] ) : 1000;
@@ -320,6 +321,7 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
 	$enable_sounds        = ! empty( $settings['enable_sounds'] );
 	$show_avatars         = isset( $settings['show_avatars'] ) ? $settings['show_avatars'] : 1;
 	$show_timestamps      = isset( $settings['show_timestamps'] ) ? $settings['show_timestamps'] : 1;
+	$own_messages_right   = ! empty( $settings['own_messages_right'] );
 	?>
 	<table class="form-table" role="presentation">
 		<tr>
@@ -383,7 +385,15 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
 								name="init_chat_basic_settings[show_timestamps]" 
 								value="1" <?php checked( $show_timestamps, true ); ?>>
 						<?php esc_html_e( 'Show message timestamps', 'init-chat-engine' ); ?>
+					</label><br>
+
+					<label for="init_plugin_suite_chat_engine_own_messages_right">
+						<input type="checkbox" id="init_plugin_suite_chat_engine_own_messages_right" 
+								name="init_chat_basic_settings[own_messages_right]" 
+								value="1" <?php checked( $own_messages_right, true ); ?>>
+						<?php esc_html_e( 'Show my messages on the right', 'init-chat-engine' ); ?>
 					</label>
+					<p class="description"><?php esc_html_e( 'Align the sender\'s own messages to the right side of the chatbox, like most messaging apps. Messages from other people stay on the left.', 'init-chat-engine' ); ?></p>
 				</fieldset>
 			</td>
 		</tr>

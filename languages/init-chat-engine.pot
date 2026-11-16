@@ -71,6 +71,12 @@ msgstr ""
 msgid "Show message timestamps"
 msgstr ""
 
+msgid "Show my messages on the right"
+msgstr ""
+
+msgid "Align the sender's own messages to the right side of the chatbox, like most messaging apps. Messages from other people stay on the left."
+msgstr ""
+
 msgid "Notifications"
 msgstr ""
 

@@ -794,13 +794,15 @@ document.addEventListener('DOMContentLoaded', function () {
         div.className = `init-chatbox-message ${isCurrentUser ? 'current-user' : ''} ${msg.user_type || 'guest'}-user`;
         div.dataset.messageId = msg.id;
 
+        // Mốc thời gian (ms) của tin nhắn: dùng để gom nhóm theo thời gian (divider
+        // giữa khung chat) và hiển thị tooltip khi di chuột / chạm vào tin nhắn.
+        const messageTs = getMessageTimeMs(msg);
+        if (!isNaN(messageTs)) {
+            div.dataset.ts = String(messageTs);
+        }
+
         const avatarHTML = createAvatarHTML(msg);
         const displayName = `<span class="init-chatbox-author">${escapeHTML(msg.display_name)}</span>`;
-        const initialTimeText = msg.created_at_iso
-            ? formatRelativeTime(msg.created_at_iso)
-            : (msg.created_at_human || msg.created_at);
-        const timestamp = config.showTimestamps ? 
-            `<span class="init-chatbox-meta-time" data-timestamp="${escapeHTML(msg.created_at_iso || msg.created_at)}">${escapeHTML(initialTimeText)}</span>` : '';
         const messageText = `<div class="init-chatbox-text">${formatMessageText(msg.message)}</div>`;
 
         div.innerHTML = `
@@ -809,7 +811,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     ${avatarHTML}
                     <div class="init-chatbox-meta-content">
                         <div class="init-chatbox-meta-name">${displayName}</div>
-                        ${timestamp}
                     </div>
                 </div>
             </div>
@@ -832,57 +833,278 @@ document.addEventListener('DOMContentLoaded', function () {
         return div;
     }
 
-    // ===== CLIENT-SIDE RELATIVE TIME =====
-    // Trước đây phần "x phút trước" được refresh bằng cách server query lại 50 tin
-    // nhắn gần nhất + tính human_time_diff() MỖI LẦN poll (mỗi 3.5-10s/client), dù
-    // tuyệt đại đa số các lần đó không có gì thay đổi để hiển thị. Giờ tính thẳng ở
-    // client dựa vào data-timestamp (ISO) đã có sẵn trên DOM, không tốn thêm request.
-    // NOTE (1.3.6): Bỏ hậu tố "ago"/"trước" để hiển thị gọn hơn trên giao diện
-    // (giống Facebook: "2 giờ" thay vì "2 giờ trước"). Đồng thời bổ sung thêm
-    // các mốc tuần / tháng / năm cho tin nhắn cũ, trước đây chỉ tính tới "ngày".
-    const RELATIVE_TIME_THRESHOLDS = [
-        { limit: 3600, divisor: 60, unit: 'unit_minutes', fallback: 'minutes' },
-        { limit: 86400, divisor: 3600, unit: 'unit_hours', fallback: 'hours' },
-        { limit: 604800, divisor: 86400, unit: 'unit_days', fallback: 'days' },       // < 7 ngày
-        { limit: 2592000, divisor: 604800, unit: 'unit_weeks', fallback: 'weeks' },   // < 30 ngày
-        { limit: 31536000, divisor: 2592000, unit: 'unit_months', fallback: 'months' }, // < 365 ngày
-    ];
+    // ===== SMART TIME GROUPING + TOOLTIP (1.4.0) =====
+    // Giống Messenger: thời gian KHÔNG hiện ở từng tin nhắn nữa. Chỉ khi tin nhắn
+    // cách tin trước một khoảng (hoặc sang ngày mới) thì mới chèn 1 dòng thời gian
+    // ở giữa khung chat. Thời gian chính xác của từng tin nằm trong tooltip.
+    // Tất cả tính ở client từ created_at_iso, không tốn thêm request.
+    const TIME_GROUP_GAP_MS = 30 * 60 * 1000; // cách >= 30 phút mới hiện mốc giờ mới
 
-    function formatRelativeTime(isoString) {
-        const then = new Date(isoString).getTime();
-        if (isNaN(then)) return '';
+    const timeLocale = (document.documentElement.lang || '').trim() || undefined;
 
-        const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
-
-        if (diffSec < 60) {
-            return config.i18n.now || 'now';
+    // Locale lấy từ <html lang> của site; không hợp lệ thì dùng locale mặc định của trình duyệt.
+    function safeIntl(factory) {
+        try {
+            return factory(timeLocale);
+        } catch (err) {
+            try { return factory(undefined); } catch (err2) { return null; }
         }
-
-        for (const step of RELATIVE_TIME_THRESHOLDS) {
-            if (diffSec < step.limit) {
-                const value = Math.floor(diffSec / step.divisor);
-                return `${value} ${config.i18n[step.unit] || step.fallback}`;
-            }
-        }
-
-        // >= 1 năm
-        const years = Math.floor(diffSec / 31536000);
-        return `${years} ${config.i18n.unit_years || 'years'}`;
     }
 
+    const fmtTimeOnly = safeIntl((l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit' }));
+    const fmtWeekday = safeIntl((l) => new Intl.DateTimeFormat(l, { weekday: 'short' }));
+    const fmtDayMonth = safeIntl((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' }));
+    const fmtDayMonthYear = safeIntl((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', year: 'numeric' }));
+    const fmtFull = safeIntl((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }));
+    const fmtRelativeDay = safeIntl((l) => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }));
+
+    function capitalize(str) {
+        return str ? str.charAt(0).toUpperCase() + str.slice(1) : str;
+    }
+
+    function getMessageTimeMs(msg) {
+        let raw = msg.created_at_iso || msg.created_at || '';
+        if (!raw) return NaN;
+        // Fallback created_at dạng "YYYY-MM-DD HH:MM:SS" (không có timezone) - Safari
+        // cần chữ "T" ở giữa mới parse được.
+        if (typeof raw === 'string' && raw.indexOf('T') === -1) {
+            raw = raw.replace(' ', 'T');
+        }
+        return new Date(raw).getTime();
+    }
+
+    function startOfDayMs(date) {
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    }
+
+    function isSameDay(aMs, bMs) {
+        return startOfDayMs(new Date(aMs)) === startOfDayMs(new Date(bMs));
+    }
+
+    // Nhãn giữa khung chat: "Hôm nay, 14:05" / "Hôm qua, 09:30" / "T2 08:15" / "12 thg 10, 20:00"
+    function formatDividerTime(ms) {
+        const d = new Date(ms);
+        const time = fmtTimeOnly ? fmtTimeOnly.format(d) : d.toLocaleTimeString();
+        const dayDiff = Math.round((startOfDayMs(new Date()) - startOfDayMs(d)) / 86400000);
+
+        if (dayDiff === 0 || dayDiff === 1) {
+            if (fmtRelativeDay) {
+                return `${capitalize(fmtRelativeDay.format(-dayDiff, 'day'))}, ${time}`;
+            }
+            return time;
+        }
+        if (dayDiff > 1 && dayDiff < 7 && fmtWeekday) {
+            return `${capitalize(fmtWeekday.format(d))} ${time}`;
+        }
+        const sameYear = d.getFullYear() === new Date().getFullYear();
+        const dayPart = sameYear
+            ? (fmtDayMonth ? fmtDayMonth.format(d) : d.toLocaleDateString())
+            : (fmtDayMonthYear ? fmtDayMonthYear.format(d) : d.toLocaleDateString());
+        return `${dayPart}, ${time}`;
+    }
+
+    // Thời gian đầy đủ trong tooltip: "16 thg 11, 2026 12:49"
+    function formatFullTime(ms) {
+        const d = new Date(ms);
+        return fmtFull ? fmtFull.format(d) : d.toLocaleString();
+    }
+
+    function isMessageEl(el) {
+        return !!el && el.classList && el.classList.contains('init-chatbox-message');
+    }
+
+    function isDividerEl(el) {
+        return !!el && el.classList && el.classList.contains('init-chatbox-time-divider');
+    }
+
+    function getPrevMessageEl(el) {
+        let node = el.previousElementSibling;
+        while (node && !isMessageEl(node)) node = node.previousElementSibling;
+        return node;
+    }
+
+    function getNextMessageEl(el) {
+        let node = el.nextElementSibling;
+        while (node && !isMessageEl(node)) node = node.nextElementSibling;
+        return node;
+    }
+
+    function needsTimeDivider(prevTs, ts) {
+        if (isNaN(ts)) return false;
+        if (prevTs === null) return true;            // tin đầu tiên đang hiển thị
+        if (isNaN(prevTs)) return false;
+        return (ts - prevTs) >= TIME_GROUP_GAP_MS || !isSameDay(prevTs, ts);
+    }
+
+    // Chèn / bỏ dòng thời gian ngay phía trên 1 tin nhắn, tùy theo tin nhắn liền trước nó.
+    function syncTimeDivider(messageEl) {
+        if (!config.showTimestamps || !messageEl || !messageEl.parentNode) return;
+
+        const ts = parseFloat(messageEl.dataset.ts);
+        const prev = getPrevMessageEl(messageEl);
+        const prevTs = prev ? parseFloat(prev.dataset.ts) : null;
+        const need = needsTimeDivider(prevTs, ts);
+
+        const before = messageEl.previousElementSibling;
+        const existing = isDividerEl(before) ? before : null;
+
+        if (need && !existing) {
+            const divider = document.createElement('div');
+            divider.className = 'init-chatbox-time-divider';
+            divider.dataset.ts = String(ts);
+            divider.textContent = formatDividerTime(ts);
+            messageEl.parentNode.insertBefore(divider, messageEl);
+        } else if (!need && existing) {
+            existing.remove();
+        }
+    }
+
+    // Làm mới nhãn ("Hôm nay" -> "Hôm qua" khi qua ngày) mỗi 60s.
     function refreshVisibleTimestamps() {
         if (!config.showTimestamps || !messagesListEl) return;
 
-        messagesListEl.querySelectorAll('.init-chatbox-meta-time[data-timestamp]').forEach(el => {
-            const iso = el.getAttribute('data-timestamp');
-            if (!iso) return;
-            const text = formatRelativeTime(iso);
-            if (text) el.textContent = text;
+        messagesListEl.querySelectorAll('.init-chatbox-time-divider[data-ts]').forEach(el => {
+            const ts = parseFloat(el.getAttribute('data-ts'));
+            if (!isNaN(ts)) el.textContent = formatDividerTime(ts);
         });
     }
 
-    // Cập nhật mỗi 60s là đủ mượt cho hiển thị dạng "x phút trước", không cần dày hơn
     setInterval(refreshVisibleTimestamps, 60000);
+
+    // ----- Custom tooltip (thời gian chính xác của từng tin nhắn) -----
+    const tooltip = {
+        el: null,
+        body: null,
+        hideTimer: null
+    };
+
+    function ensureTooltipEl() {
+        if (tooltip.el) return tooltip.el;
+        const el = document.createElement('div');
+        el.className = 'init-chatbox-tooltip';
+        el.setAttribute('role', 'tooltip');
+        root.appendChild(el);
+        tooltip.el = el;
+        return el;
+    }
+
+    // Ưu tiên hiện ngay cạnh bubble (phía còn nhiều chỗ hơn) như Messenger, không che
+    // tên người gửi; bubble quá dài / không đủ chỗ hai bên thì hiện phía trên (hoặc dưới).
+    function positionTooltip(body) {
+        const tip = tooltip.el;
+        if (!tip || !body) return;
+
+        const rootRect = root.getBoundingClientRect();
+        const bodyRect = body.getBoundingClientRect();
+        const areaRect = messagesEl ? messagesEl.getBoundingClientRect() : rootRect;
+        const offX = rootRect.left + root.clientLeft;
+        const offY = rootRect.top + root.clientTop;
+        const rootW = root.clientWidth;
+        const tw = tip.offsetWidth;
+        const th = tip.offsetHeight;
+        const gap = 10;
+        const edge = 8;
+
+        const spaceRight = (offX + rootW) - bodyRect.right;
+        const spaceLeft = bodyRect.left - offX;
+        const needed = tw + gap + edge;
+
+        const clampY = (y) => Math.max(areaRect.top - offY, Math.min(areaRect.bottom - offY - th, y));
+        // Cố định theo bubble (canh giữa), KHÔNG chạy theo con trỏ chuột.
+        const pointerY = bodyRect.top + bodyRect.height / 2;
+        const pointerX = bodyRect.left + bodyRect.width / 2;
+
+        let place;
+        let x;
+        let y;
+
+        if (Math.max(spaceRight, spaceLeft) >= needed) {
+            place = spaceRight >= spaceLeft ? 'right' : 'left';
+            x = place === 'right'
+                ? bodyRect.right - offX + gap
+                : bodyRect.left - offX - gap - tw;
+            y = clampY(pointerY - offY - th / 2);
+            tip.style.setProperty('--init-chat-tip-arrow-y', Math.round(Math.max(10, Math.min(th - 10, pointerY - offY - y))) + 'px');
+        } else {
+            place = 'top';
+            y = bodyRect.top - offY - th - gap;
+            if (bodyRect.top - th - gap < areaRect.top) {
+                place = 'bottom';
+                y = bodyRect.bottom - offY + gap;
+            }
+            y = clampY(y);
+            x = Math.max(edge, Math.min(rootW - tw - edge, pointerX - offX - tw / 2));
+            tip.style.setProperty('--init-chat-tip-arrow-x', Math.round(Math.max(12, Math.min(tw - 12, pointerX - offX - x))) + 'px');
+        }
+
+        tip.style.left = Math.round(x) + 'px';
+        tip.style.top = Math.round(y) + 'px';
+        tip.setAttribute('data-place', place);
+    }
+
+    function showTooltip(body) {
+        if (!config.showTimestamps || !body) return;
+        const msgEl = body.closest('.init-chatbox-message');
+        const ts = msgEl ? parseFloat(msgEl.dataset.ts) : NaN;
+        if (isNaN(ts)) return;
+
+        clearTimeout(tooltip.hideTimer);
+        const tip = ensureTooltipEl();
+        tip.textContent = formatFullTime(ts);
+        tooltip.body = body;
+        tip.classList.add('is-visible');
+        positionTooltip(body);
+    }
+
+    function hideTooltip() {
+        clearTimeout(tooltip.hideTimer);
+        tooltip.body = null;
+        if (tooltip.el) tooltip.el.classList.remove('is-visible');
+    }
+
+    function bindTooltipEvents() {
+        if (!messagesListEl) return;
+
+        const bodyFrom = (target) => {
+            const body = target && target.closest ? target.closest('.init-chatbox-message-body') : null;
+            return body && messagesListEl.contains(body) ? body : null;
+        };
+
+        messagesListEl.addEventListener('mouseover', (e) => {
+            const body = bodyFrom(e.target);
+            if (!body || (e.relatedTarget && body.contains(e.relatedTarget))) return;
+            showTooltip(body);
+        });
+
+        messagesListEl.addEventListener('mouseout', (e) => {
+            const body = bodyFrom(e.target);
+            if (!body || (e.relatedTarget && body.contains(e.relatedTarget))) return;
+            hideTooltip();
+        });
+
+        // Thiết bị cảm ứng (không có hover): chạm vào tin nhắn để xem giờ, tự ẩn sau 2.5s.
+        messagesListEl.addEventListener('click', (e) => {
+            if (!window.matchMedia || !window.matchMedia('(hover: none)').matches) return;
+            const body = bodyFrom(e.target);
+            if (!body) return;
+            if (tooltip.body === body) {
+                hideTooltip();
+                return;
+            }
+            showTooltip(body);
+            tooltip.hideTimer = setTimeout(hideTooltip, 2500);
+        });
+
+        document.addEventListener('click', (e) => {
+            if (tooltip.body && !bodyFrom(e.target)) hideTooltip();
+        });
+
+        if (messagesEl) {
+            messagesEl.addEventListener('scroll', hideTooltip, { passive: true });
+        }
+    }
+
+    bindTooltipEvents();
 
     function appendMessage(msg, shouldScroll = true) {
         if (!messagesListEl) return;
@@ -899,6 +1121,7 @@ document.addEventListener('DOMContentLoaded', function () {
             
         const messageEl = createMessageElement(msg, isCurrentUser);
         messagesListEl.appendChild(messageEl);
+        syncTimeDivider(messageEl);
 
         // Update cache
         state.messageCache.set(msg.id, msg);
@@ -937,6 +1160,9 @@ document.addEventListener('DOMContentLoaded', function () {
             
         const messageEl = createMessageElement(msg, isCurrentUser);
         messagesListEl.insertBefore(messageEl, messagesListEl.firstChild);
+        syncTimeDivider(messageEl);
+        // Tin cũ trước đó từng là tin đầu (có mốc giờ riêng) - xét lại theo tin vừa chèn.
+        syncTimeDivider(getNextMessageEl(messageEl));
 
         // Update cache
         state.messageCache.set(msg.id, msg);

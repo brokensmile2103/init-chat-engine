@@ -6,6 +6,8 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"PO-Revision-Date: 2026-11-16\n"
+"Language: vi\n"
 
 msgid "A lightweight, community-focused chat system built with REST API and Vanilla JS. Embed anywhere using the [init_chatbox] shortcode."
 msgstr "Một hệ thống chat gọn nhẹ, hướng tới cộng đồng, được xây dựng bằng REST API và Vanilla JS. Có thể nhúng ở bất kỳ đâu bằng shortcode [init_chatbox]."
@@ -70,6 +72,12 @@ msgstr "Hiển thị avatar người dùng"
 
 msgid "Show message timestamps"
 msgstr "Hiển thị thời gian tin nhắn"
+
+msgid "Show my messages on the right"
+msgstr "Hiển thị tin nhắn của tôi ở bên phải"
+
+msgid "Align the sender's own messages to the right side of the chatbox, like most messaging apps. Messages from other people stay on the left."
+msgstr "Căn tin nhắn của chính người gửi sang bên phải khung chat, giống đa số ứng dụng nhắn tin. Tin nhắn của người khác vẫn nằm bên trái."
 
 msgid "Notifications"
 msgstr "Thông báo"

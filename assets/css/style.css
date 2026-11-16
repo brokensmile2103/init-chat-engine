@@ -263,6 +263,13 @@
     margin-bottom: 16px;
     opacity: 1;
     transform: translateY(0);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;         /* bubble co theo nội dung, canh trái */
+}
+
+.init-chatbox-message-header {
+    width: 100%;
 }
 
 .init-chatbox-message-header {
@@ -315,6 +322,92 @@
     flex: 1;
 }
 
+/* ── Smart time grouping (1.4.0): mốc giờ giữa khung chat, kiểu Messenger ── */
+.init-chatbox-time-divider {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--init-chat-text-secondary);
+    margin: 4px 0 12px;
+    user-select: none;
+}
+
+.init-chatbox-message + .init-chatbox-time-divider {
+    margin-top: 20px;
+}
+
+/* ── Custom tooltip: thời gian chính xác của từng tin nhắn ── */
+.init-chatbox-tooltip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 30;
+    max-width: calc(100% - 16px);
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--init-chat-text-primary);   /* đảo màu theo theme: tự hợp light / dark */
+    color: var(--init-chat-bg-primary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s linear 0.12s;
+}
+
+.init-chatbox-tooltip.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    transition-delay: 0s;
+}
+
+.init-chatbox-tooltip::after {
+    content: "";
+    position: absolute;
+    width: 0;
+    height: 0;
+    border: 0 solid transparent;
+}
+
+/* Mũi tên theo vị trí tooltip so với bubble */
+.init-chatbox-tooltip[data-place="top"]::after {
+    left: var(--init-chat-tip-arrow-x, 50%);
+    bottom: -5px;
+    margin-left: -5px;
+    border-width: 5px 5px 0;
+    border-top-color: var(--init-chat-text-primary);
+}
+
+.init-chatbox-tooltip[data-place="bottom"]::after {
+    left: var(--init-chat-tip-arrow-x, 50%);
+    top: -5px;
+    margin-left: -5px;
+    border-width: 0 5px 5px;
+    border-bottom-color: var(--init-chat-text-primary);
+}
+
+.init-chatbox-tooltip[data-place="right"]::after {
+    left: -5px;
+    top: var(--init-chat-tip-arrow-y, 50%);
+    margin-top: -5px;
+    border-width: 5px 5px 5px 0;
+    border-right-color: var(--init-chat-text-primary);
+}
+
+.init-chatbox-tooltip[data-place="left"]::after {
+    right: -5px;
+    top: var(--init-chat-tip-arrow-y, 50%);
+    margin-top: -5px;
+    border-width: 5px 0 5px 5px;
+    border-left-color: var(--init-chat-text-primary);
+}
+
 .init-chatbox-meta-time {
     color: var(--init-chat-text-secondary);
     font-size: 12px;
@@ -334,6 +427,9 @@
     border: 1px solid var(--init-chat-border);
     position: relative;
     transition: var(--init-chat-transition);
+    width: fit-content;              /* co theo nội dung */
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .init-chatbox-message-body:hover {
@@ -349,12 +445,55 @@
     background: linear-gradient(135deg, var(--init-chat-primary), var(--init-chat-primary-hover));
     color: white;
     border-color: var(--init-chat-primary);
-    margin-left: 20px;
+    margin-left: 20px;               /* điểm nhấn: cách lề 20px */
+    max-width: calc(100% - 20px);
 }
 
 .init-chatbox-message.current-user .init-chatbox-author {
     color: var(--init-chat-primary);
     font-weight: 700;
+}
+
+/* ── Option "Show my messages on the right" (class .init-chatbox-own-right) ── */
+.init-chatbox-own-right .init-chatbox-message.current-user {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;           /* đẩy cả header + bubble sang phải */
+}
+
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-message-header {
+    width: 100%;                     /* header full-width để giờ nằm sát mép trái */
+}
+
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-meta {
+    flex: 1;
+    flex-direction: row-reverse;     /* avatar ở mép phải */
+}
+
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-meta-content {
+    flex: 1;
+    flex-direction: row-reverse;     /* tên nằm sát avatar */
+    justify-content: flex-start;
+    min-width: 0;
+}
+
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-author {
+    flex: 0 1 auto;
+    text-align: right;
+}
+
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-message-body {
+    margin-left: 0;
+    margin-right: 20px;              /* điểm nhấn: cách mép phải 20px (đối xứng với mặc định) */
+    max-width: calc(100% - 20px);
+    text-align: left;
+    border-top-right-radius: 4px;    /* góc "đuôi" bubble phía avatar */
+}
+
+/* Nút Pin: chuyển sang góc trái để không đè lên avatar bên phải */
+.init-chatbox-own-right .init-chatbox-message.current-user .init-chatbox-pin-btn {
+    right: auto;
+    left: 6px;
 }
 
 /* Guest messages */
@@ -1010,12 +1149,18 @@
     border-radius: 6px;
     padding: 15px;
     margin: 10px 0;
+    display: grid;
+    grid-template-columns: 1fr auto auto;   /* label | số | ghi chú — dùng chung cho mọi dòng */
+    column-gap: 12px;
 }
 
 .init-chat-stat-item {
-    display: flex;
-    justify-content: space-between;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 56px auto;   /* fallback nếu trình duyệt không hỗ trợ subgrid */
+    grid-template-columns: subgrid;         /* các dòng chia sẻ cột → số luôn thẳng hàng */
     align-items: center;
+    column-gap: 12px;
     padding: 8px 0;
     border-bottom: 1px solid var(--init-chat-border);
 }
@@ -1033,12 +1178,16 @@
     font-size: 18px;
     font-weight: bold;
     color: var(--init-chat-primary);
+    text-align: right;               /* số căn phải, các dòng thẳng cột */
+    font-variant-numeric: tabular-nums;
 }
 
 .init-chat-stat-detail {
     color: var(--init-chat-text-secondary);
     font-size: 12px;
-    margin-left: 10px;
+    margin-left: 0;
+    text-align: right;
+    white-space: nowrap;
 }
 
 .init-chat-stats-basic .init-chat-stat-item {
