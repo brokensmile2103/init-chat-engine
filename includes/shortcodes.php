@@ -216,6 +216,11 @@ function init_plugin_suite_chat_engine_enqueue_assets( $atts = array() ) {
 		'is_admin'             => current_user_can( 'manage_options' ),
 		'favicon'              => esc_url( $site_icon_url ),
 		'theme'                => ! empty( $atts['theme'] ) ? sanitize_text_field( $atts['theme'] ) : 'default',
+		// 1.4.1 "Người đã xem": chỉ bật cho thành viên đã đăng nhập.
+		'seen'                 => array(
+			'enabled'     => $current_user->exists() && init_plugin_suite_chat_engine_seen_enabled(),
+			'max_avatars' => init_plugin_suite_chat_engine_seen_config()['max_avatars'],
+		),
 		'shortcode_atts'       => array(
 			'height' => ! empty( $atts['height'] ) ? sanitize_text_field( $atts['height'] ) : '',
 			'width'  => ! empty( $atts['width'] ) ? sanitize_text_field( $atts['width'] ) : '',
@@ -260,6 +265,10 @@ function init_plugin_suite_chat_engine_enqueue_assets( $atts = array() ) {
 			'pin_not_loaded'      => __( 'Pinned message is not loaded yet. Scroll up to load history.', 'init-chat-engine' ),
 			'pin_connect_error'   => __( 'Connection error while pinning.', 'init-chat-engine' ),
 			'unpin_connect_error' => __( 'Connection error while unpinning.', 'init-chat-engine' ),
+			/* translators: %s: list of names */
+			'seen_by'             => __( 'Seen by %s', 'init-chat-engine' ),
+			/* translators: 1: list of names, 2: number of other people */
+			'seen_and_others'     => __( '%1$s and %2$s others', 'init-chat-engine' ),
 		),
 	);
 

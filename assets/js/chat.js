@@ -51,7 +51,24 @@ document.addEventListener('DOMContentLoaded', function () {
         // Request treo quá lâu (máy sleep, đổi mạng...) sẽ bị hủy để không chặn
         // các lần poll sau (fetchNewMessages bỏ qua khi còn request đang chạy).
         requestTimeout: 20000,
-        i18n: InitChatEngineData.i18n || {}
+        i18n: InitChatEngineData.i18n || {},
+        // 1.4.1 "Người đã xem" (chỉ thành viên đã đăng nhập)
+        seen: InitChatEngineData.seen || { enabled: false, max_avatars: 5 }
+    };
+
+    // ===== SEEN RECEIPTS STATE (1.4.1) =====
+    // authPoll: gửi nonce khi poll để server biết ai đang xem. Nonce hết hạn (thường do
+    // page cache) -> tắt authPoll, chat vẫn chạy bình thường như khách.
+    const seenState = {
+        enabled: !!(config.seen && config.seen.enabled),
+        authPoll: !!(config.seen && config.seen.enabled && InitChatEngineData.nonce),
+        seenId: 0,
+        v: '',
+        t: 0,
+        readers: [],             // [[user_id, message_id], ...] người đọc mới nhất trước
+        profiles: new Map(),     // user_id -> [name, avatar]
+        signature: '',
+        renderQueued: false
     };
 
     // State management
@@ -793,6 +810,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const div = document.createElement('div');
         div.className = `init-chatbox-message ${isCurrentUser ? 'current-user' : ''} ${msg.user_type || 'guest'}-user`;
         div.dataset.messageId = msg.id;
+        if (msg.user_id && parseInt(msg.user_id, 10) > 0) {
+            div.dataset.userId = String(parseInt(msg.user_id, 10));
+        }
 
         // Mốc thời gian (ms) của tin nhắn: dùng để gom nhóm theo thời gian (divider
         // giữa khung chat) và hiển thị tooltip khi di chuột / chạm vào tin nhắn.
@@ -1231,18 +1251,27 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const url = withRoom(withQuery(config.fetchUrl, `after_id=${state.lastMessageId}`));
-        const { promise } = createManagedRequest(url, {}, 'fetch');
+        updateSeenPosition();
+        const url = withRoom(withQuery(config.fetchUrl, `after_id=${state.lastMessageId}` + seenQuery()));
+        const { promise } = createManagedRequest(url, seenRequestOptions(), 'fetch');
         
         promise
-            .then(response => {
+            .then(response => isSeenNonceFailure(response).then(failed => {
+                if (failed) {
+                    // Nonce cũ (page cache): bỏ nonce, poll lại ngay như khách.
+                    disableSeenAuth();
+                    setTimeout(fetchNewMessages, 0);
+                    return null;
+                }
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
                 return response.json();
-            })
+            }))
             .then(data => {
+                if (!data) return;
                 handlePinnedFromResponse(data);
+                applySeen(data.seen);
                 if (window._initChatPinHandleResponse) window._initChatPinHandleResponse(data);
                 // Reset error counters on success
                 polling.consecutiveErrors = 0;
@@ -1265,6 +1294,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     data.messages.forEach(msg => {
                         appendMessage(msg, false);
                     });
+                    scheduleRenderSeen();
                     
                     if (wasAtBottom || !state.userScrolledUp) {
                         scrollToBottom(true);
@@ -1340,6 +1370,7 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(data => {
                 if (data.success && data.messages && data.messages.length > 0) {
                     data.messages.forEach(prependMessage);
+                    scheduleRenderSeen();
                     
                     // Maintain scroll position after prepending
                     requestAnimationFrame(() => {
@@ -1827,16 +1858,22 @@ document.addEventListener('DOMContentLoaded', function () {
         if (loadingEl) showElement(loadingEl);
         
         const url = withRoom(withQuery(config.fetchUrl, 'limit=15'));
-        const { promise } = createManagedRequest(url, {}, 'init');
+        const { promise } = createManagedRequest(url, seenRequestOptions(), 'init');
         
         promise
-            .then(response => {
+            .then(response => isSeenNonceFailure(response).then(failed => {
+                if (failed) {
+                    disableSeenAuth();
+                    setTimeout(initializeChat, 0);
+                    return null;
+                }
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
                 return response.json();
-            })
+            }))
             .then(data => {
+                if (!data) return;
                 handlePinnedFromResponse(data);
                 if (window._initChatPinHandleResponse) window._initChatPinHandleResponse(data);
                 if (messagesListEl) messagesListEl.innerHTML = '';
@@ -1866,6 +1903,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         scrollToBottomInit();
                         state.isInitialLoading = false;
                         if (loadingEl) hideElement(loadingEl);
+                        applySeen(data.seen);
+                        updateSeenPosition();
                     }, 100);
                     
                     if (!data.has_more) {
@@ -1899,6 +1938,188 @@ document.addEventListener('DOMContentLoaded', function () {
                 
                 showError(config.i18n.network_error || 'Failed to load messages');
             });
+    }
+
+    // ===== SEEN RECEIPTS (1.4.1) =====
+    // Giống Messenger: mỗi người chỉ xuất hiện 1 lần, dưới tin mới nhất họ ĐÃ THẬT SỰ xem
+    // (tab đang mở, khung chat trong màn hình, đang ở cuối khung chat). Vị trí đọc gửi kèm
+    // request poll (seen_id); server chỉ trả danh sách khi nó đổi (seen_v).
+
+    function seenQuery() {
+        if (!seenState.enabled || !seenState.authPoll) return '';
+        return `&seen_id=${seenState.seenId}&seen_v=${encodeURIComponent(seenState.v)}&seen_t=${seenState.t}`;
+    }
+
+    function seenRequestOptions() {
+        if (!seenState.enabled || !seenState.authPoll) return {};
+        return { headers: { 'X-WP-Nonce': InitChatEngineData.nonce }, credentials: 'same-origin' };
+    }
+
+    function isSeenNonceFailure(response) {
+        if (!seenState.authPoll || response.status !== 403) return Promise.resolve(false);
+        return response.clone().json()
+            .then(body => !!(body && body.code === 'rest_cookie_invalid_nonce'))
+            .catch(() => false);
+    }
+
+    function disableSeenAuth() {
+        seenState.authPoll = false;
+        seenState.readers = [];
+        scheduleRenderSeen();
+    }
+
+    function updateSeenPosition() {
+        if (!seenState.enabled || !seenState.authPoll || !state.lastMessageId) return;
+        if (document.hidden || !polling.isInViewport || state.isInitialLoading) return;
+        if (!isAtBottom()) return;
+        seenState.seenId = Math.max(seenState.seenId, state.lastMessageId);
+    }
+
+    function applySeen(seen) {
+        if (!seenState.enabled || !seen || !Array.isArray(seen.r)) return;
+
+        const profiles = seen.u || {};
+        Object.keys(profiles).forEach(uid => {
+            seenState.profiles.set(parseInt(uid, 10), profiles[uid]);
+        });
+
+        seenState.v = String(seen.v || '');
+        seenState.t = parseInt(seen.t, 10) || 0;
+        seenState.readers = seen.r.map(r => [parseInt(r[0], 10), parseInt(r[1], 10)]);
+
+        // Thiếu hồ sơ của ai đó (vd: đã bỏ lỡ 1 lần cập nhật) -> lần poll sau xin lại đủ.
+        if (seenState.readers.some(r => !seenState.profiles.has(r[0]))) {
+            seenState.t = 0;
+            seenState.v = '';
+        }
+
+        scheduleRenderSeen();
+    }
+
+    function scheduleRenderSeen() {
+        if (!seenState.enabled || seenState.renderQueued) return;
+        seenState.renderQueued = true;
+        requestAnimationFrame(() => {
+            seenState.renderQueued = false;
+            renderSeen();
+        });
+    }
+
+    function seenTitle(names) {
+        const shown = names.slice(0, 20).join(', ');
+        const others = names.length - 20;
+        const list = others > 0
+            ? (config.i18n.seen_and_others || '%1$s and %2$s others').replace('%1$s', shown).replace('%2$s', String(others))
+            : shown;
+        return (config.i18n.seen_by || 'Seen by %s').replace('%s', list);
+    }
+
+    function renderSeen() {
+        if (!messagesListEl) return;
+
+        const msgEls = Array.from(messagesListEl.querySelectorAll('.init-chatbox-message[data-message-id]'));
+        const ids = msgEls.map(el => parseInt(el.dataset.messageId, 10));
+        const me = parseInt(InitChatEngineData.current_user_id, 10) || 0;
+        const groups = new Map(); // index tin -> [user_id...]
+
+        if (seenState.authPoll && ids.length) {
+            seenState.readers.forEach(([uid, mid]) => {
+                if (!uid || uid === me || !seenState.profiles.has(uid)) return;
+
+                // Tin lớn nhất <= mid (tin đúng vị trí có thể đã bị xóa).
+                let lo = 0, hi = ids.length - 1, idx = -1;
+                while (lo <= hi) {
+                    const m = (lo + hi) >> 1;
+                    if (ids[m] <= mid) { idx = m; lo = m + 1; } else { hi = m - 1; }
+                }
+                if (idx < 0) return; // tin họ đã xem chưa được tải (cũ hơn)
+
+                // Không hiện người đọc dưới tin của chính họ (họ hiển nhiên đã xem).
+                if (parseInt(msgEls[idx].dataset.userId || '0', 10) === uid) return;
+
+                if (!groups.has(idx)) groups.set(idx, []);
+                groups.get(idx).push(uid);
+            });
+        }
+
+        const signature = Array.from(groups.entries()).map(([i, u]) => ids[i] + ':' + u.join(',')).join('|');
+        if (signature === seenState.signature) return;
+        seenState.signature = signature;
+
+        const wasAtBottom = isAtBottom();
+        messagesListEl.querySelectorAll('.init-chatbox-seen').forEach(el => el.remove());
+
+        const max = Math.max(1, parseInt(config.seen.max_avatars, 10) || 5);
+
+        groups.forEach((uids, idx) => {
+            const names = uids.map(uid => (seenState.profiles.get(uid) || [''])[0]).filter(Boolean);
+            const label = seenTitle(names);
+
+            const box = document.createElement('div');
+            box.className = 'init-chatbox-seen';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'init-chatbox-seen-list';
+            btn.setAttribute('title', label);
+            btn.setAttribute('aria-label', label);
+
+            uids.slice(0, max).forEach(uid => {
+                const profile = seenState.profiles.get(uid) || ['', ''];
+                if (profile[1]) {
+                    const img = document.createElement('img');
+                    img.className = 'init-chatbox-seen-avatar';
+                    img.src = profile[1];
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    btn.appendChild(img);
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'init-chatbox-seen-avatar init-chatbox-seen-letter';
+                    span.textContent = (profile[0] || '?').charAt(0).toUpperCase();
+                    btn.appendChild(span);
+                }
+            });
+
+            if (uids.length > max) {
+                const more = document.createElement('span');
+                more.className = 'init-chatbox-seen-more';
+                more.textContent = '+' + (uids.length - max);
+                btn.appendChild(more);
+            }
+
+            box.appendChild(btn);
+            msgEls[idx].appendChild(box);
+
+            // Hook cho theme (vd: đổi title thành tooltip riêng).
+            if (typeof window.initChatEngineSeenHook === 'function') {
+                window.initChatEngineSeenHook(box, uids.map(uid => ({
+                    id: uid,
+                    name: (seenState.profiles.get(uid) || [''])[0],
+                    avatar: (seenState.profiles.get(uid) || ['', ''])[1]
+                })), label);
+            }
+        });
+
+        if (wasAtBottom && messagesEl) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+    }
+
+    if (seenState.enabled) {
+        if (messagesEl) {
+            let seenScrollQueued = false;
+            messagesEl.addEventListener('scroll', () => {
+                if (seenScrollQueued) return;
+                seenScrollQueued = true;
+                requestAnimationFrame(() => {
+                    seenScrollQueued = false;
+                    updateSeenPosition();
+                });
+            }, { passive: true });
+        }
+        document.addEventListener('visibilitychange', updateSeenPosition);
     }
 
     // ===== START EVERYTHING =====

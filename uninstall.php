@@ -30,6 +30,16 @@ delete_metadata( 'user', 0, 'init_chat_messages_per_page', '', true );
 // 2 bảng còn lại bị bỏ sót trong DB sau khi gỡ plugin).
 global $wpdb;
 
+// 1.4.1: transient "Người đã xem" của từng phòng (init_chat_seen_*).
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( '_transient_init_chat_seen_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_init_chat_seen_' ) . '%'
+	)
+);
+
 $init_chat_engine_tables = array(
 	$wpdb->prefix . 'init_chatbox_msgs',
 	$wpdb->prefix . 'init_chatbox_stats',

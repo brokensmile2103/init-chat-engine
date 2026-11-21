@@ -783,3 +783,32 @@ msgstr ""
 
 msgid "Unpin"
 msgstr ""
+
+msgid "Seen Receipts"
+msgstr ""
+
+msgid "Show who has seen the messages"
+msgstr ""
+
+msgid "Like Messenger: the small avatars of logged-in members appear under the newest message each of them has seen, and move down as they read on. Only logged-in members are counted and only logged-in members see the list. Guests are never shown."
+msgstr ""
+
+msgid "Avatars per message"
+msgstr ""
+
+msgid "More readers are shown as \"+N\"."
+msgstr ""
+
+msgid "Keep readers for (hours)"
+msgstr ""
+
+msgid "Members who have not opened the chat for longer disappear from the list."
+msgstr ""
+
+#. translators: %s: list of names
+msgid "Seen by %s"
+msgstr ""
+
+#. translators: 1: list of names, 2: number of other people
+msgid "%1$s and %2$s others"
+msgstr ""

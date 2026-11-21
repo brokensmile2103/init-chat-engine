@@ -990,6 +990,11 @@ function init_plugin_suite_chat_engine_delete_all_messages() {
 		// nên nếu chỉ xóa cache, banner ghim vẫn hiện lại nội dung của tin đã bị xóa.
 		init_plugin_suite_chat_engine_unpin_all_rooms();
 
+		// 1.4.1: người đã xem trỏ tới tin đã bị xóa -> xóa luôn.
+		if ( function_exists( 'init_plugin_suite_chat_engine_seen_clear' ) ) {
+			init_plugin_suite_chat_engine_seen_clear();
+		}
+
 		// Ghi log (nếu WP_DEBUG bật).
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
             // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
@@ -1045,6 +1050,10 @@ function init_plugin_suite_chat_engine_delete_room_messages( $room ) {
 
 	init_plugin_suite_chat_engine_clear_message_cache();
 	init_plugin_suite_chat_engine_unpin_message( $room );
+
+	if ( function_exists( 'init_plugin_suite_chat_engine_seen_clear' ) ) {
+		init_plugin_suite_chat_engine_seen_clear( $room );
+	}
 
 	return (int) $deleted;
 }

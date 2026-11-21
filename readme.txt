@@ -4,7 +4,7 @@ Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -30,6 +30,7 @@ GitHub repository: [https://github.com/brokensmile2103/init-chat-engine](https:/
 - Browser notifications when new messages arrive
 - Scroll-up to load history, scroll-down to auto-scroll
 - Optimistic sending & "new message" jump button
+- "Seen by" receipts like Messenger (optional): small avatars of logged-in members under the newest message each of them has seen
 - Clean UI with customizable themes
 - Template override supported (`chatbox.php`)
 
@@ -124,6 +125,21 @@ Fired after a message is stored.
 **Applies to:** POST /send  
 **Params:** `int $message_id`, `string $message`, `int|null $user_id`, `string $display_name`, `string $room` (added in 1.3.9; `''` = default room)
 
+**`init_plugin_suite_chat_engine_seen_track_user`**  
+Return `false` to not record a member's read position (e.g. an administrator reading "invisibly").  
+**Applies to:** Seen receipts (1.4.1)  
+**Params:** `bool $track`, `int $user_id`, `string $room`
+
+**`init_plugin_suite_chat_engine_seen_payload`**  
+Change the "Seen by" data sent to the browser.  
+**Applies to:** GET /messages (seen receipts, 1.4.1)  
+**Params:** `array $payload` (`v` version, `t` time, `r` [[user_id, message_id]], `u` {user_id: [name, avatar]}), `string $room`
+
+**`init_plugin_suite_chat_engine_seen_max_readers`**  
+How many readers are kept per room, most recent first (default 200).  
+**Applies to:** Seen receipts (1.4.1)  
+**Params:** `int $max`
+
 **`init_plugin_suite_chat_engine_ip_headers`**  
 Choose which `$_SERVER` keys are trusted (in priority order) when detecting the visitor IP used for bans and rate limiting. Default keeps the existing list (Cloudflare / proxy headers first, then `REMOTE_ADDR`). Sites not behind a proxy or CDN can return `array( 'REMOTE_ADDR' )` to prevent spoofed `X-Forwarded-For` headers from bypassing IP bans.  
 **Applies to:** Ban check, rate limiting, message logging  
@@ -173,6 +189,15 @@ Yes (since 1.3.9). Add the `room` attribute: `[init_chatbox room="vip"]`. Rooms 
 Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs` table. Use any WordPress backup plugin or database backup tool.
 
 == Changelog ==
+
+= 1.4.1 – November 21, 2026 =
+- New: **Seen Receipts** ("Seen by", like Messenger) under Settings → Basic, off by default. Each logged-in member appears once, as a small avatar under the newest message they have actually seen (the chat is open and visible and they are at the bottom), and moves down as they read on. Up to 5 avatars per message (adjustable, 1–10), then "+N"; hovering or tapping the avatars lists the names. You never see your own avatar, and a member is not shown under their own message
+  - Built for big group chats: the read position is sent with the normal poll request (no extra requests), only written when it moves forward (at most once every 10 seconds per member), and the list is only sent again when it changes. Readers who have not opened the chat for 24 hours (adjustable) are dropped, and at most 200 readers are kept per room
+  - Stored in one transient per room: in memory with a persistent object cache, in the database otherwise
+  - Only logged-in members are counted and only logged-in members see who has seen a message; guests never appear. Works in every room, with the same access rules as the room
+  - When the feature is on, polls of logged-in members send the REST nonce so the server knows who is reading. If a cached page carries an expired nonce, the chat drops it and keeps working as before (only seen receipts pause for that tab)
+  - Developers: filters `init_plugin_suite_chat_engine_seen_track_user`, `init_plugin_suite_chat_engine_seen_payload`, `init_plugin_suite_chat_engine_seen_max_readers`; JavaScript hook `window.initChatEngineSeenHook( box, readers, label )` to restyle the list (e.g. a theme tooltip); messages now carry `data-user-id`
+- Translations: POT file updated, Vietnamese translation updated
 
 = 1.4.0 – November 16, 2026 =
 - New: smart time grouping, Messenger-style. Timestamps are no longer repeated on every message. A time label ("Today, 14:05", "Yesterday, 09:30", "Mon 08:15", "12 Oct, 20:00") appears in the middle of the chat only when a message arrives 30+ minutes after the previous one or on a new day. It works for live messages and when loading older messages, and the labels keep refreshing on their own (e.g. "Today" becomes "Yesterday" after midnight). Always on, no setting needed; it is computed in the browser from data already sent, so there are no extra requests. Dates follow the site language and the visitor's time zone

@@ -96,6 +96,11 @@ function init_plugin_suite_chat_engine_sanitize_basic_settings( $input ) {
 	$sanitized['show_timestamps']      = ! empty( $input['show_timestamps'] ) ? 1 : 0;
 	$sanitized['own_messages_right']   = ! empty( $input['own_messages_right'] ) ? 1 : 0;
 
+	// 1.4.1: Người đã xem (Seen by).
+	$sanitized['seen_receipts']    = ! empty( $input['seen_receipts'] ) ? 1 : 0;
+	$sanitized['seen_max_avatars'] = isset( $input['seen_max_avatars'] ) ? max( 1, min( 10, absint( $input['seen_max_avatars'] ) ) ) : 5;
+	$sanitized['seen_keep_hours']  = isset( $input['seen_keep_hours'] ) ? max( 1, min( 168, absint( $input['seen_keep_hours'] ) ) ) : 24;
+
 	// Message limits.
 	$max = isset( $input['max_messages'] ) ? absint( $input['max_messages'] ) : 1000;
 	if ( $max < 10 ) {
@@ -322,6 +327,9 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
 	$show_avatars         = isset( $settings['show_avatars'] ) ? $settings['show_avatars'] : 1;
 	$show_timestamps      = isset( $settings['show_timestamps'] ) ? $settings['show_timestamps'] : 1;
 	$own_messages_right   = ! empty( $settings['own_messages_right'] );
+	$seen_receipts        = ! empty( $settings['seen_receipts'] );
+	$seen_max_avatars     = isset( $settings['seen_max_avatars'] ) ? (int) $settings['seen_max_avatars'] : 5;
+	$seen_keep_hours      = isset( $settings['seen_keep_hours'] ) ? (int) $settings['seen_keep_hours'] : 24;
 	?>
 	<table class="form-table" role="presentation">
 		<tr>
@@ -394,6 +402,38 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
 						<?php esc_html_e( 'Show my messages on the right', 'init-chat-engine' ); ?>
 					</label>
 					<p class="description"><?php esc_html_e( 'Align the sender\'s own messages to the right side of the chatbox, like most messaging apps. Messages from other people stay on the left.', 'init-chat-engine' ); ?></p>
+				</fieldset>
+			</td>
+		</tr>
+
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Seen Receipts', 'init-chat-engine' ); ?></th>
+			<td>
+				<fieldset>
+					<label for="init_plugin_suite_chat_engine_seen_receipts">
+						<input type="checkbox" id="init_plugin_suite_chat_engine_seen_receipts"
+								name="init_chat_basic_settings[seen_receipts]"
+								value="1" <?php checked( $seen_receipts, true ); ?>>
+						<?php esc_html_e( 'Show who has seen the messages', 'init-chat-engine' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Like Messenger: the small avatars of logged-in members appear under the newest message each of them has seen, and move down as they read on. Only logged-in members are counted and only logged-in members see the list. Guests are never shown.', 'init-chat-engine' ); ?></p>
+
+					<p>
+						<label for="init_plugin_suite_chat_engine_seen_max_avatars"><?php esc_html_e( 'Avatars per message', 'init-chat-engine' ); ?></label>
+						<input type="number" min="1" max="10" step="1" class="small-text"
+								id="init_plugin_suite_chat_engine_seen_max_avatars"
+								name="init_chat_basic_settings[seen_max_avatars]"
+								value="<?php echo esc_attr( $seen_max_avatars ); ?>">
+						<span class="description"><?php esc_html_e( 'More readers are shown as "+N".', 'init-chat-engine' ); ?></span>
+					</p>
+					<p>
+						<label for="init_plugin_suite_chat_engine_seen_keep_hours"><?php esc_html_e( 'Keep readers for (hours)', 'init-chat-engine' ); ?></label>
+						<input type="number" min="1" max="168" step="1" class="small-text"
+								id="init_plugin_suite_chat_engine_seen_keep_hours"
+								name="init_chat_basic_settings[seen_keep_hours]"
+								value="<?php echo esc_attr( $seen_keep_hours ); ?>">
+						<span class="description"><?php esc_html_e( 'Members who have not opened the chat for longer disappear from the list.', 'init-chat-engine' ); ?></span>
+					</p>
 				</fieldset>
 			</td>
 		</tr>

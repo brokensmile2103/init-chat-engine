@@ -785,3 +785,32 @@ msgstr "Thao tác này sẽ xóa vĩnh viễn TOÀN BỘ tin nhắn trong phòng
 
 msgid "View Messages"
 msgstr "Xem tin nhắn"
+
+msgid "Seen Receipts"
+msgstr "Người đã xem"
+
+msgid "Show who has seen the messages"
+msgstr "Hiển thị ai đã xem tin nhắn"
+
+msgid "Like Messenger: the small avatars of logged-in members appear under the newest message each of them has seen, and move down as they read on. Only logged-in members are counted and only logged-in members see the list. Guests are never shown."
+msgstr "Giống Messenger: avatar nhỏ của thành viên đã đăng nhập hiện dưới tin mới nhất mà mỗi người đã xem, và trượt xuống khi họ đọc tiếp. Chỉ thành viên đã đăng nhập được ghi nhận và chỉ thành viên đã đăng nhập thấy danh sách. Khách không bao giờ được hiển thị."
+
+msgid "Avatars per message"
+msgstr "Số avatar dưới mỗi tin"
+
+msgid "More readers are shown as \"+N\"."
+msgstr "Người xem nhiều hơn được gộp thành \"+N\"."
+
+msgid "Keep readers for (hours)"
+msgstr "Giữ người đã xem trong (giờ)"
+
+msgid "Members who have not opened the chat for longer disappear from the list."
+msgstr "Thành viên không mở khung chat lâu hơn thời gian này sẽ biến mất khỏi danh sách."
+
+#. translators: %s: list of names
+msgid "Seen by %s"
+msgstr "Đã xem bởi %s"
+
+#. translators: 1: list of names, 2: number of other people
+msgid "%1$s and %2$s others"
+msgstr "%1$s và %2$s người khác"

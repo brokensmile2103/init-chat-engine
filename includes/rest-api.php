@@ -55,6 +55,25 @@ function init_plugin_suite_chat_engine_register_rest_routes() {
 						return is_numeric( $param ) && $param > 0 && $param <= 50;
 					},
 				),
+				// 1.4.1 "Người đã xem": tin mới nhất client đã thật sự xem, phiên bản
+				// danh sách client đang có và thời điểm client nhận danh sách đó.
+				'seen_id'   => array(
+					'type'     => 'integer',
+					'required' => false,
+					'default'  => 0,
+					'minimum'  => 0,
+				),
+				'seen_v'    => array(
+					'type'     => 'string',
+					'required' => false,
+					'default'  => '',
+				),
+				'seen_t'    => array(
+					'type'     => 'integer',
+					'required' => false,
+					'default'  => 0,
+					'minimum'  => 0,
+				),
 			) + init_plugin_suite_chat_engine_room_rest_args(),
 		)
 	);
@@ -352,6 +371,7 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		}
 
 		$messages = array_slice( $cached_latest, 0, $limit );
+		$latest_id = $cached_latest ? (int) $cached_latest[0]['id'] : 0;
 	}
 
     // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -457,16 +477,25 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 	// Update stats (có throttle, tối đa ghi DB 1 lần/phút - xem init.php).
 	init_plugin_suite_chat_engine_touch_last_activity();
 
-	$response = rest_ensure_response(
-		array(
-			'success'        => true,
-			'messages'       => $messages,
-			'count'          => count( $messages ),
-			'has_more'       => count( $messages ) === $limit,
-			'pinned_message' => init_plugin_suite_chat_engine_get_pinned_message( $room ),
-			'room'           => $room,
-		)
+	$payload = array(
+		'success'        => true,
+		'messages'       => $messages,
+		'count'          => count( $messages ),
+		'has_more'       => count( $messages ) === $limit,
+		'pinned_message' => init_plugin_suite_chat_engine_get_pinned_message( $room ),
+		'room'           => $room,
 	);
+
+	// 1.4.1 "Người đã xem": ghi vị trí đọc + trả danh sách (chỉ thành viên đã đăng nhập,
+	// chỉ khi danh sách đổi so với bản client đang có). Không áp dụng khi tải tin cũ hơn.
+	if ( $before_id <= 0 ) {
+		$seen = init_plugin_suite_chat_engine_seen_handle_request( $request, $room, isset( $latest_id ) ? (int) $latest_id : 0 );
+		if ( null !== $seen ) {
+			$payload['seen'] = $seen;
+		}
+	}
+
+	$response = rest_ensure_response( $payload );
 
 	return init_plugin_suite_chat_engine_add_nocache_headers( $response );
 }

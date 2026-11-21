@@ -1640,3 +1640,64 @@
     overflow: visible;
     text-overflow: unset;
 }
+
+/* ===== Seen receipts (1.4.1): "Seen by" avatars under the newest message each member has seen ===== */
+.init-chatbox-seen {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
+    animation: init-chatbox-seen-in 0.2s ease-out;
+}
+
+.init-chatbox-seen-list {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.init-chatbox-seen-avatar {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 0 2px #fff;
+    background: #e4e6eb;
+}
+
+.init-chatbox-seen-avatar + .init-chatbox-seen-avatar {
+    margin-inline-start: -4px;
+}
+
+.init-chatbox-seen-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 600;
+    color: #65676b;
+}
+
+.init-chatbox-seen-more {
+    margin-inline-start: 4px;
+    font-size: 11px;
+    color: #65676b;
+}
+
+.init-chatbox-seen-list:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+@keyframes init-chatbox-seen-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .init-chatbox-seen { animation: none; }
+}
