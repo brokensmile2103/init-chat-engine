@@ -814,3 +814,69 @@ msgstr "Đã xem bởi %s"
 #. translators: 1: list of names, 2: number of other people
 msgid "%1$s and %2$s others"
 msgstr "%1$s và %2$s người khác"
+
+msgid "Init Chat Engine: chat messages"
+msgstr "Init Chat Engine: tin nhắn chat"
+
+msgid "Init Chat Engine: chat bans"
+msgstr "Init Chat Engine: lệnh cấm chat"
+
+msgid "Chat messages"
+msgstr "Tin nhắn chat"
+
+msgid "Messages you sent in the site chat."
+msgstr "Các tin nhắn bạn đã gửi trong khung chat của site."
+
+msgid "Display name"
+msgstr "Tên hiển thị"
+
+msgid "Status"
+msgstr "Trạng thái"
+
+msgid "Hidden by a moderator"
+msgstr "Đã bị kiểm duyệt viên ẩn"
+
+msgid "IP address"
+msgstr "Địa chỉ IP"
+
+msgid "Browser"
+msgstr "Trình duyệt"
+
+msgid "Chat bans"
+msgstr "Lệnh cấm chat"
+
+msgid "Times your account was banned from the site chat."
+msgstr "Những lần tài khoản của bạn bị cấm chat trên site."
+
+msgid "Banned on"
+msgstr "Ngày bị cấm"
+
+msgid "Active"
+msgstr "Đang hiệu lực"
+
+msgid "Lifted"
+msgstr "Đã gỡ"
+
+msgid "Anonymous"
+msgstr "Ẩn danh"
+
+msgid "Chat messages were kept, as set by the site."
+msgstr "Tin nhắn chat được giữ lại theo thiết lập của site."
+
+msgid "Chat messages were deleted."
+msgstr "Đã xoá tin nhắn chat."
+
+msgid "Chat messages were kept without your name, IP address or browser, so conversations still make sense."
+msgstr "Tin nhắn chat được giữ lại nhưng đã bỏ tên, địa chỉ IP và trình duyệt của bạn, để các cuộc trò chuyện vẫn liền mạch."
+
+msgid "Chat bans on the account were kept, so a ban cannot be lifted by erasing data."
+msgstr "Lệnh cấm chat của tài khoản được giữ lại, để không thể gỡ lệnh cấm bằng cách xoá dữ liệu."
+
+msgid "Init Chat Engine stores the following data about people who use the site chat. Adjust the text to match your settings (guest messages, seen receipts)."
+msgstr "Init Chat Engine lưu các dữ liệu sau về người dùng khung chat của site. Hãy chỉnh lại nội dung cho đúng với thiết lập của bạn (tin nhắn của khách, người đã xem)."
+
+msgid "When you send a message in the chat, we store the message, the name shown with it, the time, your IP address and your browser, to show the conversation and to protect the chat from spam and abuse. If you are logged in, the message is linked to your account and the chat may show other members that you have read the latest messages. If a moderator bans you from the chat, we keep the ban, its reason and your IP address."
+msgstr "Khi bạn gửi tin nhắn trong khung chat, chúng tôi lưu tin nhắn, tên hiển thị kèm theo, thời gian, địa chỉ IP và trình duyệt của bạn để hiển thị cuộc trò chuyện và bảo vệ khung chat khỏi spam, lạm dụng. Nếu bạn đã đăng nhập, tin nhắn được gắn với tài khoản của bạn và khung chat có thể cho thành viên khác biết bạn đã xem các tin mới nhất. Nếu bị kiểm duyệt viên cấm chat, chúng tôi lưu lệnh cấm, lý do và địa chỉ IP của bạn."
+
+msgid "Logged-in members can ask us to export or erase this data. When it is erased, your messages stay in the conversation without your name, account, IP address or browser. Messages sent as a guest are not linked to an email address, so we cannot find them for you."
+msgstr "Thành viên đã đăng nhập có thể yêu cầu xuất hoặc xoá dữ liệu này. Khi xoá, tin nhắn của bạn vẫn nằm trong cuộc trò chuyện nhưng không còn tên, tài khoản, địa chỉ IP hay trình duyệt. Tin nhắn gửi với tư cách khách không gắn với địa chỉ email nên chúng tôi không thể tìm lại cho bạn."

@@ -2,9 +2,9 @@
 Contributors: brokensmile.2103
 Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -189,6 +189,15 @@ Yes (since 1.3.9). Add the `room` attribute: `[init_chatbox room="vip"]`. Rooms 
 Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs` table. Use any WordPress backup plugin or database backup tool.
 
 == Changelog ==
+
+= 1.4.2 – December 11, 2026 =
+- New: **Export and erase personal data** – Chat messages and chat bans of a member now appear in Tools → Export Personal Data, and Tools → Erase Personal Data handles them
+  - Erasing keeps the messages in the conversation but removes the account link, name, IP address and browser (like WordPress comments), removes the member from "Seen by" lists, and updates the pinned message if it was theirs. Bans are kept so erasing data cannot lift a ban
+  - Members with thousands of messages are handled in batches, so the tool never times out
+  - Deleting an account now does the same: before, its messages kept pointing to the deleted account
+  - Suggested text for your privacy policy under Settings → Privacy → Policy Guide
+  - Developers: filter `init_plugin_suite_chat_engine_privacy_erase_mode` ('messages': anonymize / delete / retain, 'bans': retain / delete) and `init_plugin_suite_chat_engine_privacy_per_page`
+- Translations: POT file updated, Vietnamese translation updated
 
 = 1.4.1 – November 21, 2026 =
 - New: **Seen Receipts** ("Seen by", like Messenger) under Settings → Basic, off by default. Each logged-in member appears once, as a small avatar under the newest message they have actually seen (the chat is open and visible and they are at the bottom), and moves down as they read on. Up to 5 avatars per message (adjustable, 1–10), then "+N"; hovering or tapping the avatars lists the names. You never see your own avatar, and a member is not shown under their own message

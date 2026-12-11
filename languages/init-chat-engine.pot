@@ -812,3 +812,69 @@ msgstr ""
 #. translators: 1: list of names, 2: number of other people
 msgid "%1$s and %2$s others"
 msgstr ""
+
+msgid "Init Chat Engine: chat messages"
+msgstr ""
+
+msgid "Init Chat Engine: chat bans"
+msgstr ""
+
+msgid "Chat messages"
+msgstr ""
+
+msgid "Messages you sent in the site chat."
+msgstr ""
+
+msgid "Display name"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Hidden by a moderator"
+msgstr ""
+
+msgid "IP address"
+msgstr ""
+
+msgid "Browser"
+msgstr ""
+
+msgid "Chat bans"
+msgstr ""
+
+msgid "Times your account was banned from the site chat."
+msgstr ""
+
+msgid "Banned on"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Lifted"
+msgstr ""
+
+msgid "Anonymous"
+msgstr ""
+
+msgid "Chat messages were kept, as set by the site."
+msgstr ""
+
+msgid "Chat messages were deleted."
+msgstr ""
+
+msgid "Chat messages were kept without your name, IP address or browser, so conversations still make sense."
+msgstr ""
+
+msgid "Chat bans on the account were kept, so a ban cannot be lifted by erasing data."
+msgstr ""
+
+msgid "Init Chat Engine stores the following data about people who use the site chat. Adjust the text to match your settings (guest messages, seen receipts)."
+msgstr ""
+
+msgid "When you send a message in the chat, we store the message, the name shown with it, the time, your IP address and your browser, to show the conversation and to protect the chat from spam and abuse. If you are logged in, the message is linked to your account and the chat may show other members that you have read the latest messages. If a moderator bans you from the chat, we keep the ban, its reason and your IP address."
+msgstr ""
+
+msgid "Logged-in members can ask us to export or erase this data. When it is erased, your messages stay in the conversation without your name, account, IP address or browser. Messages sent as a guest are not linked to an email address, so we cannot find them for you."
+msgstr ""
