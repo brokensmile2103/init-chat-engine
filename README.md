@@ -4,7 +4,7 @@
 
 **Not just a chatbox. A true Chat Engine for WordPress.**
 
-[![Version](https://img.shields.io/badge/stable-v1.4.2-blue.svg)](https://wordpress.org/plugins/init-chat-engine/)
+[![Version](https://img.shields.io/badge/stable-v1.4.3-blue.svg)](https://wordpress.org/plugins/init-chat-engine/)
 [![License](https://img.shields.io/badge/license-GPLv2-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
 ![Made with ❤️ in HCMC](https://img.shields.io/badge/Made%20with-%E2%9D%A4%EF%B8%8F%20in%20HCMC-blue)
 
@@ -73,6 +73,10 @@ JavaScript hook: `window.initChatEngineSeenHook( box, readers, label )` – rest
 4. Insert `[init_chatbox]` shortcode anywhere to display the chatbox
 5. Manage messages and users under **Chat Engine → Management**
 6. Optional: turn on **Seen Receipts** under **Settings → Basic**
+
+## Credits
+
+- Send button icon, plugin icon and banner images: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in [`licenses/teenyicons.txt`](licenses/teenyicons.txt))
 
 ## License
 
