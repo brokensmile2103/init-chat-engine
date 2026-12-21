@@ -2,8 +2,7 @@ Teenyicons ("send", solid)
 https://www.svgrepo.com/svg/369546/send
 https://github.com/teenyicons/teenyicons
 
-Used in: templates/chatbox.php (Send button),
-and the plugin icon and banner images on WordPress.org (not part of this package)
+Used in: templates/chatbox.php (Send button)
 
 Changes: color changed, embedded as inline SVG.
 

@@ -348,7 +348,7 @@ View full changelog (all versions): [Init Chat Engine – Changelog](https://en.
 
 == Credits ==
 
-- Send button icon, plugin icon and banner images: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in `licenses/teenyicons.txt`)
+- Send button icon: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in `licenses/teenyicons.txt`)
 
 == License ==
 
