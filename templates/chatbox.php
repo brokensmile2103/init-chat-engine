@@ -142,7 +142,7 @@ if ( $is_account_age_blocked ) {
 					
 					<button type="submit" class="init-chatbox-submit" id="init-chatbox-submit">
 						<span class="init-chatbox-submit-text"><?php esc_html_e( 'Send', 'init-chat-engine' ); ?></span>
-						<span class="init-chatbox-submit-icon"><svg width="20" height="20" viewBox="0 0 32 32" fill="#fff"><path d="M10.4 21.8 16 32 32 1zM0 15l9.3 5.6L31 0z" fill-rule="evenodd"/></svg></span>
+						<span class="init-chatbox-submit-icon"><svg width="20" height="20" viewBox="0 0 15 15" fill="#fff"><path d="m14.95.71-.1.14-9.45 9.46 2.67 4.45a.5.5 0 0 0 .89-.06zM4.7 9.6.23 6.93a.5.5 0 0 1 .06-.89l14-6-.15.1z"/></svg></span>
 					</button>
 				</div>
 				

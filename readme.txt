@@ -4,7 +4,7 @@ Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -190,6 +190,10 @@ Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs
 
 == Changelog ==
 
+= 1.4.3 – December 21, 2026 =
+- Changed: the Send button icon is now "send" from Teenyicons (MIT License), with a similar paper plane shape and the same size and color
+- New: `licenses/teenyicons.txt` and a Credits section in the readme
+
 = 1.4.2 – December 11, 2026 =
 - New: **Export and erase personal data** – Chat messages and chat bans of a member now appear in Tools → Export Personal Data, and Tools → Erase Personal Data handles them
   - Erasing keeps the messages in the conversation but removes the account link, name, IP address and browser (like WordPress comments), removes the member from "Seen by" lists, and updates the pinned message if it was theirs. Bans are kept so erasing data cannot lift a ban
@@ -341,6 +345,10 @@ Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs
 - Security-focused enhancement to mitigate spam, clone accounts, and coordinated war activity
 
 View full changelog (all versions): [Init Chat Engine – Changelog](https://en.inithtml.com/plugin/init-chat-engine/)
+
+== Credits ==
+
+- Send button icon, plugin icon and banner images: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in `licenses/teenyicons.txt`)
 
 == License ==
 
