@@ -76,7 +76,7 @@ JavaScript hook: `window.initChatEngineSeenHook( box, readers, label )` – rest
 
 ## Credits
 
-- Send button icon, plugin icon and banner images: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in [`licenses/teenyicons.txt`](licenses/teenyicons.txt))
+- Send button icon: [send](https://www.svgrepo.com/svg/369546/send) from [Teenyicons](https://github.com/teenyicons/teenyicons), Copyright (c) 2020 Anja van Staden, MIT License (full text in [`licenses/teenyicons.txt`](licenses/teenyicons.txt))
 
 ## License
 
