@@ -4,7 +4,7 @@
 
 **Not just a chatbox. A true Chat Engine for WordPress.**
 
-[![Version](https://img.shields.io/badge/stable-v1.4.3-blue.svg)](https://wordpress.org/plugins/init-chat-engine/)
+[![Version](https://img.shields.io/badge/stable-v1.4.4-blue.svg)](https://wordpress.org/plugins/init-chat-engine/)
 [![License](https://img.shields.io/badge/license-GPLv2-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
 ![Made with ❤️ in HCMC](https://img.shields.io/badge/Made%20with-%E2%9D%A4%EF%B8%8F%20in%20HCMC-blue)
 
@@ -21,7 +21,8 @@ Perfect for communities, forums, fanpages, SaaS dashboards, support widgets, or 
 - **Frontend**
   - Built with REST API and Vanilla JS (no jQuery, no bloat)
   - Guest messaging support (optional)
-  - Smart polling system (adaptive 3.5–10s)
+  - Fast message check: browsers read a tiny static file and only call the REST API when something changed
+  - Smart polling system (adaptive, slower when nobody writes or the chat is out of view)
   - Browser notifications for new messages
   - Scroll-up to load history, scroll-down to auto-scroll
   - Optimistic sending & “new message” jump button
@@ -52,6 +53,17 @@ Perfect for communities, forums, fanpages, SaaS dashboards, support widgets, or 
   - Vietnamese translation bundled
   - Fully compatible with WordPress i18n
 
+## Fast message check
+
+When something changes in a room, the plugin writes a new random token to a tiny JSON file in `wp-content/uploads/init-chat-engine/`. Browsers read that file, which the web server sends without starting WordPress, and only ask for messages when the token changed.
+
+- **Lighter**: in our test, a tab left idle for 65 seconds went from 11 REST requests to 1
+- **Safe**: the file is only a hint. The chat still checks the REST API about once a minute, and uses it directly when the file is missing, blocked, out of date or not writable
+- **Private**: the file holds no messages, names or room names
+- **No setup**: on by default, with a status line and a switch under **Settings → Advanced**
+
+If your CDN has a rule that caches everything, exclude `/wp-content/uploads/init-chat-engine/` to get the full benefit.
+
 ## Filters
 
 - `init_plugin_suite_chat_engine_word_filter_strategy` – Modify the word filtering strategy (`substring`, `word`, `regex`)
@@ -62,6 +74,8 @@ Perfect for communities, forums, fanpages, SaaS dashboards, support widgets, or 
 - `init_plugin_suite_chat_engine_seen_track_user` – Return `false` to not record a member's read position (e.g. an admin reading "invisibly")
 - `init_plugin_suite_chat_engine_seen_payload` – Modify the "Seen by" data sent to the browser
 - `init_plugin_suite_chat_engine_seen_max_readers` – How many readers are kept per room (default 200)
+- `init_plugin_suite_chat_engine_signal_enabled` – Turn the fast message check on or off
+- `init_plugin_suite_chat_engine_signal_location` – Change the folder and URL of the signal files (must be on the same domain as the site)
 
 JavaScript hook: `window.initChatEngineSeenHook( box, readers, label )` – restyle the "Seen by" list (e.g. a custom tooltip)
 
