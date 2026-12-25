@@ -174,11 +174,18 @@ function init_plugin_suite_chat_engine_clear_message_cache() {
  * sẽ không thể đè lại dữ liệu cũ làm mọi client bị kẹt ở after_id cũ nữa (lỗi race
  * condition trên site dùng Redis / Memcached object cache ở 1.3.8 trở về trước).
  *
- * @param string|null $room Room vừa thay đổi; null = mọi phòng (thao tác hàng loạt của admin / cron).
+ * Từ 1.4.4 đây cũng là chỗ DUY NHẤT báo cho trình duyệt biết phòng vừa thay đổi (file báo hiệu,
+ * xem signal.php). Bước này phải nằm CUỐI hàm: trình duyệt thấy token mới là gọi REST ngay, lúc
+ * đó cache phải đã sang thế hệ mới.
+ *
+ * @param string|null $room      Room vừa thay đổi; null = mọi phòng (thao tác hàng loạt của admin / cron).
+ * @param int         $latest_id ID tin vừa lưu (0 = thay đổi khác, không phải tin mới).
+ * @param bool        $signal    False: chỉ xóa cache, không báo cho trình duyệt (vd: tự cắt bớt tin cũ).
  * @return void
  */
-function init_plugin_suite_chat_engine_clear_frontend_message_cache( $room = null ) {
+function init_plugin_suite_chat_engine_clear_frontend_message_cache( $room = null, $latest_id = 0, $signal = true ) {
 	$cache_group = 'init_chat_engine';
+	$changed     = $room;
 
 	if ( null === $room ) {
 		wp_cache_set( 'frontend_gen_global', wp_generate_uuid4(), $cache_group );
@@ -194,6 +201,10 @@ function init_plugin_suite_chat_engine_clear_frontend_message_cache( $room = nul
 	wp_cache_delete( init_plugin_suite_chat_engine_room_key( 'frontend_latest_messages', $room ), $cache_group );
 	wp_cache_delete( init_plugin_suite_chat_engine_room_key( 'has_messages', $room ), $cache_group );
 	wp_cache_delete( 'known_rooms', $cache_group );
+
+	if ( $signal ) {
+		init_plugin_suite_chat_engine_signal_bump( $changed, $latest_id );
+	}
 }
 
 /**

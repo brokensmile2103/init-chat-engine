@@ -275,6 +275,10 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		$limit = 100;
 	}
 
+	// File báo hiệu (1.4.4): token cũng PHẢI được đọc trước mọi query DB. Tin lưu xen giữa sẽ có
+	// token mới hơn token trả về, nên trình duyệt tự hỏi lại thay vì tưởng đã đủ tin.
+	$signal = $before_id > 0 ? null : init_plugin_suite_chat_engine_signal_payload( $room, $after_id <= 0 );
+
 	// Generation token PHẢI được đọc TRƯỚC mọi query DB bên dưới - xem
 	// init_plugin_suite_chat_engine_clear_frontend_message_cache().
 	$cache_gen = init_plugin_suite_chat_engine_get_frontend_cache_gen( $room );
@@ -309,20 +313,27 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		}
 
 		if ( $after_id < (int) $latest_id ) {
-			// Lấy message mới hơn (realtime updates).
-			$messages = $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT id, user_id, display_name, message, created_at 
-                     FROM {$table} 
-                     WHERE room = %s AND id > %d AND is_deleted = 0
-                     ORDER BY id ASC 
-                     LIMIT %d",
-					$room,
-					$after_id,
-					$limit
-				),
-				ARRAY_A
-			);
+			// Lấy message mới hơn (realtime updates). 1.4.4: khi có object cache bền thì lấy
+			// từ 50 tin mới nhất dùng chung - mọi client hỏi cùng 1 tin mới chỉ tốn 1 query.
+			$messages = wp_using_ext_object_cache()
+				? init_plugin_suite_chat_engine_newer_from_cache( $room, $after_id, $limit, $cache_gen )
+				: null;
+
+			if ( null === $messages ) {
+				$messages = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT id, user_id, display_name, message, created_at 
+                         FROM {$table} 
+                         WHERE room = %s AND id > %d AND is_deleted = 0
+                         ORDER BY id ASC 
+                         LIMIT %d",
+						$room,
+						$after_id,
+						$limit
+					),
+					ARRAY_A
+				);
+			}
 		}
 
 		// Lưu ý: KHÔNG query thêm 50 tin gần nhất để "refresh timestamp" ở đây nữa.
@@ -334,11 +345,15 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		// nên tỉ lệ cache hit sẽ thấp, cố tình không cache nhánh này.
 		$messages = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, user_id, display_name, message, created_at 
-                 FROM {$table} 
-                 WHERE room = %s AND id < %d AND is_deleted = 0
-                 ORDER BY id DESC 
-                 LIMIT %d",
+				"SELECT m.id, m.user_id, m.display_name, m.message, m.created_at 
+                 FROM {$table} m 
+                 INNER JOIN (
+                     SELECT id FROM {$table} 
+                     WHERE room = %s AND id < %d AND is_deleted = 0 
+                     ORDER BY id DESC 
+                     LIMIT %d
+                 ) older ON older.id = m.id 
+                 ORDER BY m.id DESC",
 				$room,
 				$before_id,
 				$limit
@@ -350,27 +365,9 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		// Lần đầu tải trang: MỌI client mới vào phòng đều gọi đúng 1 dạng query giống
 		// hệt nhau, chỉ khác $limit. Cache chung 50 dòng mới nhất của phòng (mức trần
 		// limit cho phép ở REST arg), rồi cắt theo $limit bằng array_slice.
-		$latest_messages_key = init_plugin_suite_chat_engine_room_key( 'frontend_latest_messages', $room );
-		$cached_latest       = init_plugin_suite_chat_engine_get_frontend_cache( $latest_messages_key, $cache_gen );
+		$cached_latest = init_plugin_suite_chat_engine_get_latest_rows( $room, $cache_gen );
 
-		if ( ! is_array( $cached_latest ) ) {
-			$cached_latest = (array) $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT id, user_id, display_name, message, created_at 
-                     FROM {$table} 
-                     WHERE room = %s AND is_deleted = 0
-                     ORDER BY id DESC 
-                     LIMIT %d",
-					$room,
-					50
-				),
-				ARRAY_A
-			);
-			// TTL chỉ làm lưới an toàn - tính đúng đắn dựa vào generation token.
-			init_plugin_suite_chat_engine_set_frontend_cache( $latest_messages_key, $cached_latest, $cache_gen, 5 * MINUTE_IN_SECONDS );
-		}
-
-		$messages = array_slice( $cached_latest, 0, $limit );
+		$messages  = array_slice( $cached_latest, 0, $limit );
 		$latest_id = $cached_latest ? (int) $cached_latest[0]['id'] : 0;
 	}
 
@@ -468,6 +465,12 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		$row = apply_filters( 'init_plugin_suite_chat_engine_enrich_message_row', $row, $uid );
 	};
 
+	// 1.4.4: nạp thành viên 1 lần cho cả danh sách, thay vì 1-2 query cho mỗi người gửi.
+	$author_ids = array_values( array_unique( array_filter( array_map( 'intval', wp_list_pluck( $messages, 'user_id' ) ) ) ) );
+	if ( $author_ids ) {
+		cache_users( $author_ids );
+	}
+
 	// Format main messages.
 	foreach ( $messages as &$row ) {
 		$format_message( $row );
@@ -486,6 +489,10 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 		'room'           => $room,
 	);
 
+	if ( $signal ) {
+		$payload['signal'] = $signal;
+	}
+
 	// 1.4.1 "Người đã xem": ghi vị trí đọc + trả danh sách (chỉ thành viên đã đăng nhập,
 	// chỉ khi danh sách đổi so với bản client đang có). Không áp dụng khi tải tin cũ hơn.
 	if ( $before_id <= 0 ) {
@@ -498,6 +505,77 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 	$response = rest_ensure_response( $payload );
 
 	return init_plugin_suite_chat_engine_add_nocache_headers( $response );
+}
+
+/**
+ * 50 tin mới nhất của phòng (mới -> cũ), cache dùng chung cho mọi người.
+ *
+ * @since 1.4.4
+ *
+ * @param string $room      Room name.
+ * @param string $cache_gen Generation token đọc được TRƯỚC khi query DB.
+ * @return array
+ */
+function init_plugin_suite_chat_engine_get_latest_rows( $room, $cache_gen ) {
+	global $wpdb;
+
+	$key  = init_plugin_suite_chat_engine_room_key( 'frontend_latest_messages', $room );
+	$rows = init_plugin_suite_chat_engine_get_frontend_cache( $key, $cache_gen );
+
+	if ( ! is_array( $rows ) ) {
+		$rows = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				// Tìm ID bằng index trước rồi mới lấy nội dung: lấy thẳng thì MySQL có thể gộp 2
+				// index và sắp xếp lại cả phòng.
+				"SELECT m.id, m.user_id, m.display_name, m.message, m.created_at 
+                 FROM {$wpdb->prefix}init_chatbox_msgs m 
+                 INNER JOIN (
+                     SELECT id FROM {$wpdb->prefix}init_chatbox_msgs 
+                     WHERE room = %s AND is_deleted = 0 
+                     ORDER BY id DESC 
+                     LIMIT %d
+                 ) latest ON latest.id = m.id 
+                 ORDER BY m.id DESC",
+				$room,
+				50
+			),
+			ARRAY_A
+		);
+		// TTL chỉ làm lưới an toàn - tính đúng đắn dựa vào generation token.
+		init_plugin_suite_chat_engine_set_frontend_cache( $key, $rows, $cache_gen, 5 * MINUTE_IN_SECONDS );
+	}
+
+	return $rows;
+}
+
+/**
+ * Các tin mới hơn $after_id lấy từ 50 tin mới nhất, hoặc null khi danh sách đó không phủ hết
+ * (client bỏ lỡ nhiều hơn 50 tin) và phải query DB.
+ *
+ * @since 1.4.4
+ *
+ * @param string $room      Room name.
+ * @param int    $after_id  Newest message the client has.
+ * @param int    $limit     Limit.
+ * @param string $cache_gen Generation token.
+ * @return array|null Cũ -> mới.
+ */
+function init_plugin_suite_chat_engine_newer_from_cache( $room, $after_id, $limit, $cache_gen ) {
+	$rows  = init_plugin_suite_chat_engine_get_latest_rows( $room, $cache_gen );
+	$count = count( $rows );
+
+	if ( $count >= 50 && (int) $rows[ $count - 1 ]['id'] > $after_id ) {
+		return null;
+	}
+
+	$newer = array_filter(
+		$rows,
+		function ( $row ) use ( $after_id ) {
+			return (int) $row['id'] > $after_id;
+		}
+	);
+
+	return array_slice( array_reverse( $newer ), 0, $limit );
 }
 
 /**
@@ -609,7 +687,7 @@ function init_plugin_suite_chat_engine_send_message( WP_REST_Request $request ) 
 
 	// Có tin mới -> xóa cache "tin mới nhất" phía frontend ngay, đảm bảo mọi client
 	// (kể cả người vừa mở tab) thấy tin này ngay lần poll/tải trang kế tiếp.
-	init_plugin_suite_chat_engine_clear_frontend_message_cache( $room );
+	init_plugin_suite_chat_engine_clear_frontend_message_cache( $room, (int) $message_id );
 
 	// Danh sách tin ở trang quản trị cũng cần thấy tin mới ngay (không đợi TTL).
 	init_plugin_suite_chat_engine_bump_admin_cache();
@@ -623,8 +701,9 @@ function init_plugin_suite_chat_engine_send_message( WP_REST_Request $request ) 
 	// Cleanup if over limit (soft delete) - giới hạn tính riêng cho từng phòng.
 	if ( init_plugin_suite_chat_engine_trim_room( $room, $room_config['max_messages'] ) ) {
 		// Trim tin cũ nhất làm đổi danh sách hiển thị của phòng -> đổi generation
-		// của cache phòng + cache trang quản trị.
-		init_plugin_suite_chat_engine_clear_frontend_message_cache( $room );
+		// của cache phòng + cache trang quản trị. Không cần báo cho trình duyệt: tin cũ bị cắt
+		// không làm đổi gì ở các tab đang mở, và tin mới đã được báo ở trên.
+		init_plugin_suite_chat_engine_clear_frontend_message_cache( $room, 0, false );
 		init_plugin_suite_chat_engine_bump_admin_cache();
 	}
 

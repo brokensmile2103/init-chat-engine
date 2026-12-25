@@ -4,7 +4,7 @@ Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.3
+Stable tag: 1.4.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,7 +26,8 @@ GitHub repository: [https://github.com/brokensmile2103/init-chat-engine](https:/
 - Fully embeddable via `[init_chatbox]` shortcode
 - Multiple chat rooms via `[init_chatbox room="..."]` – each room has its own messages, pinned message and limits
 - Guest messaging support (optional)
-- Smart polling system (adaptive 3.5–10s based on activity, up to 20s when the chatbox is scrolled out of view)
+- Fast message check: browsers read a tiny static file and only ask WordPress when there is something new, so an idle chat uses almost no CPU
+- Smart polling system (adaptive, slower when nobody writes, up to 20s when the chatbox is scrolled out of view)
 - Browser notifications when new messages arrive
 - Scroll-up to load history, scroll-down to auto-scroll
 - Optimistic sending & "new message" jump button
@@ -140,6 +141,16 @@ How many readers are kept per room, most recent first (default 200).
 **Applies to:** Seen receipts (1.4.1)  
 **Params:** `int $max`
 
+**`init_plugin_suite_chat_engine_signal_enabled`**  
+Turn the fast message check on or off.  
+**Applies to:** Signal file (1.4.4)  
+**Params:** `bool $enabled`
+
+**`init_plugin_suite_chat_engine_signal_location`**  
+Change the folder and URL of the signal files. The URL must be on the same domain as the site.  
+**Applies to:** Signal file (1.4.4)  
+**Params:** `array $location` (`dir`, `url`)
+
 **`init_plugin_suite_chat_engine_ip_headers`**  
 Choose which `$_SERVER` keys are trusted (in priority order) when detecting the visitor IP used for bans and rate limiting. Default keeps the existing list (Cloudflare / proxy headers first, then `REMOTE_ADDR`). Sites not behind a proxy or CDN can return `array( 'REMOTE_ADDR' )` to prevent spoofed `X-Forwarded-For` headers from bypassing IP bans.  
 **Applies to:** Ban check, rate limiting, message logging  
@@ -162,6 +173,14 @@ Go to `Chat Engine → Management` to view recent messages, ban/unban users, and
 
 = Does it support real-time messaging? =  
 This plugin uses REST API with smart polling (3.5-10 second intervals) for broad compatibility. No WebSocket setup required, works on any hosting.
+
+= How does the fast message check work? =  
+When something changes in a chat room, the plugin writes a new random token to a tiny JSON file in `wp-content/uploads/init-chat-engine/`. Browsers read that file, which your web server sends without starting WordPress, and only ask for messages when the token changed. The file holds no messages, names or room names.
+
+The file is only a hint. The chat still asks WordPress about once a minute, and goes back to asking it directly when the file is missing, blocked, cached by a CDN or cannot be written. There is nothing to set up. You can turn it off under Settings → Advanced.
+
+= Do I need to change my CDN or cache settings? =  
+Usually not. If you have a rule that caches everything, exclude `/wp-content/uploads/init-chat-engine/` to get the full benefit. The chat keeps working either way.
 
 = How many messages are stored? =  
 Configurable in settings (default: 1000 messages). Old messages are automatically deleted when the limit is reached. You can also set up automatic cleanup based on age.
@@ -189,6 +208,25 @@ Yes (since 1.3.9). Add the `room` attribute: `[init_chatbox room="vip"]`. Rooms 
 Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs` table. Use any WordPress backup plugin or database backup tool.
 
 == Changelog ==
+
+= 1.4.4 – December 25, 2026 =
+- New: **Fast message check**. When a room changes, the plugin writes a new token to a tiny static JSON file. Browsers read that file first and only call the REST API when it changed, so idle chat tabs no longer start WordPress every few seconds. In our test, one idle tab went from 11 REST requests in 65 seconds to 1, and new messages arrived about a second sooner
+  - The file is only a hint. The chat still checks the REST API about once a minute, and asks it directly when the file is missing, blocked, out of date (for example cached by a CDN) or cannot be written
+  - The file holds no messages, names or room names, and its name cannot be guessed. Files of quiet rooms are removed after 30 days, and all of them when the plugin is deactivated or deleted
+  - On by default, with a status line and a switch under Settings → Advanced
+  - Developers: filters `init_plugin_suite_chat_engine_signal_enabled` and `init_plugin_suite_chat_engine_signal_location`. Code that changes messages directly and then calls `init_plugin_suite_chat_engine_clear_frontend_message_cache()` tells browsers automatically
+- Performance: sending a message to a full room no longer sorts and locks thousands of rows to hide the oldest one (about 36 ms to 6 ms in a room with 10,000 messages)
+- Performance: loading the newest and older messages uses the index only, and members are loaded once per list instead of one by one
+- Performance: with a persistent object cache, new messages are read from one shared list instead of one query per visitor
+- Fix: sending failed in tabs open for more than a day, or on cached pages, because the security token had expired. The chat now gets a new one and sends again once, without duplicates
+- Fix: a message you just sent could take several seconds to appear when another check was already running
+- Fix: the chat stopped receiving messages after clicking an email or download link, or after coming back with the Back button
+- Fix: after Delete All Messages, open tabs did not receive new messages until the page was reloaded
+- Fix: after a long time offline, missed messages arrived 15 at a time every few seconds. They now arrive at once
+- Fix: the first messages in an empty room could appear in the wrong order, under the "No messages yet" text
+- Fix: a pinned message that was just changed or removed could stay for up to 5 minutes on sites with a persistent object cache
+- No changes to the database or to the existing fields of the REST API. `GET /messages` can include a new `signal` field
+- Translations: POT file updated, Vietnamese translation updated
 
 = 1.4.3 – December 21, 2026 =
 - Changed: the Send button icon is now "send" from Teenyicons (MIT License), with a similar paper plane shape and the same size and color

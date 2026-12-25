@@ -19,6 +19,20 @@ delete_option( 'init_chat_last_daily_stat_update' );
 delete_option( 'init_chat_rooms' );
 delete_transient( 'init_chat_engine_db_upgrading' );
 delete_transient( 'init_chat_engine_last_activity_throttle' );
+delete_transient( 'init_chat_signal_failed' );
+
+// 1.4.4: thư mục file báo hiệu trong uploads.
+$init_chat_engine_uploads = wp_upload_dir( null, false );
+if ( ! empty( $init_chat_engine_uploads['basedir'] ) && is_dir( $init_chat_engine_uploads['basedir'] . '/init-chat-engine' ) ) {
+	$init_chat_engine_dir = $init_chat_engine_uploads['basedir'] . '/init-chat-engine';
+	foreach ( array( '/*.json', '/*.json.*.tmp', '/index.php' ) as $init_chat_engine_pattern ) {
+		foreach ( (array) glob( $init_chat_engine_dir . $init_chat_engine_pattern ) as $init_chat_engine_file ) {
+			wp_delete_file( $init_chat_engine_file );
+		}
+	}
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir, WordPress.PHP.NoSilencedErrors.Discouraged
+	@rmdir( $init_chat_engine_dir );
+}
 
 // Xóa lịch cron dọn dẹp (phòng trường hợp plugin bị xóa mà không deactivate trước).
 wp_clear_scheduled_hook( 'init_chat_engine_cleanup_messages' );

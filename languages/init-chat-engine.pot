@@ -878,3 +878,18 @@ msgstr ""
 
 msgid "Logged-in members can ask us to export or erase this data. When it is erased, your messages stay in the conversation without your name, account, IP address or browser. Messages sent as a guest are not linked to an email address, so we cannot find them for you."
 msgstr ""
+
+msgid "Fast message check"
+msgstr ""
+
+msgid "Turn off the fast message check"
+msgstr ""
+
+msgid "Browsers read a tiny static file to see if there is anything new, and only then ask WordPress for the messages. This saves a lot of CPU. The file holds no messages or names."
+msgstr ""
+
+msgid "Status: working"
+msgstr ""
+
+msgid "Status: the uploads folder is not writable, so the chat asks WordPress directly as before."
+msgstr ""

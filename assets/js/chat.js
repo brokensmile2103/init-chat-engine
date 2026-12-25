@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', function () {
         enabled: !!(config.seen && config.seen.enabled),
         authPoll: !!(config.seen && config.seen.enabled && InitChatEngineData.nonce),
         seenId: 0,
+        sentId: 0,               // vị trí đã gửi lên server (1.4.4)
         v: '',
         t: 0,
         readers: [],             // [[user_id, message_id], ...] người đọc mới nhất trước
@@ -98,7 +99,10 @@ document.addEventListener('DOMContentLoaded', function () {
         maxRetries: 3,
         retryDelay: 1000,
         // NEW: Message cache for timestamp updates
-        messageCache: new Map() // messageId -> message data
+        messageCache: new Map(), // messageId -> message data
+        // 1.4.4
+        refetchQueued: false, // có người xin lấy tin trong lúc request khác đang chạy
+        catchingUp: false     // còn tin chưa lấy hết sau 1 lượt
     };
 
     // Enhanced polling system with better error handling
@@ -122,6 +126,31 @@ document.addEventListener('DOMContentLoaded', function () {
         // NEW: Tạm dừng hẳn polling (không chỉ giãn interval) khi tab ẩn quá lâu
         isPaused: false,
         pauseAfter: 10 * 60 * 1000 // 10 phút không hoạt động + tab ẩn => dừng poll
+    };
+
+    // ===== FILE BÁO HIỆU (1.4.4) =====
+    // Hỏi 1 file JSON tĩnh nhỏ trước (không chạy PHP, không chạm DB), token trong file đổi mới
+    // gọi REST. File chỉ là GỢI Ý, không bao giờ được tin tuyệt đối:
+    // - Vẫn hỏi REST định kỳ (safetyInterval) dù file nói không có gì mới.
+    // - File cũ hơn điều server đã nói, hoặc REST có tin mới mà file không đổi (CDN giữ bản cũ,
+    //   nhiều máy chủ không dùng chung ổ đĩa...) -> bỏ file, quay về hỏi REST như trước.
+    // - File lỗi / 404 -> hỏi REST ngay trong lượt đó.
+    // - ack chỉ đổi SAU KHI REST trả lời thành công, nên lỗi mạng giữa chừng không làm mất tin.
+    const signal = {
+        url: '',          // URL file (server gửi trong GET /messages), '' = không dùng
+        ack: '',          // token ứng với dữ liệu đang hiện
+        time: 0,          // thời điểm (ms, giờ server) mới nhất server từng báo
+        busy: false,
+        fails: 0,
+        offUntil: 0,      // tạm nghỉ tới thời điểm này
+        suspect: '',      // token "không đổi" trong khi REST lại có tin mới
+        idRetries: 0,
+        proven: false,    // file đã từng báo đúng 1 tin mới
+        lastRest: 0,
+        minInterval: 2500,
+        maxVisibleInterval: 5000,
+        timeout: 8000,
+        storageKey: 'init_chatbox_signal_off'
     };
 
     // Title notification system
@@ -696,7 +725,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const timeSinceLastActivity = now - polling.lastActivity;
         const timeSinceLastMessage = now - polling.lastMessageTime;
         
-        let newInterval = polling.minInterval;
+        // Hỏi file tĩnh rẻ hơn REST rất nhiều nên được phép hỏi dày hơn một chút.
+        const useSignal = signalUsable();
+        const minInterval = useSignal ? signal.minInterval : polling.minInterval;
+        let newInterval = minInterval;
 
         // Apply exponential backoff on consecutive errors
         if (polling.consecutiveErrors > 0) {
@@ -707,19 +739,19 @@ document.addEventListener('DOMContentLoaded', function () {
         // Base logic: User engagement (only if no errors)
         if (polling.consecutiveErrors === 0) {
             if (polling.isInputFocused) {
-                newInterval = polling.minInterval;
+                newInterval = minInterval;
             } else if (polling.isWindowFocused && timeSinceLastActivity < 30000) {
-                newInterval = polling.minInterval + 500;
+                newInterval = minInterval + 500;
             } else if (polling.isWindowFocused) {
-                newInterval = polling.minInterval + 1000;
+                newInterval = minInterval + 1000;
             } else {
                 const backgroundTime = Math.min(timeSinceLastActivity, 300000);
-                newInterval = polling.minInterval + (backgroundTime / 60000) * 1000;
+                newInterval = minInterval + (backgroundTime / 60000) * 1000;
             }
 
             // Adjust based on message activity
             if (timeSinceLastMessage < 60000) {
-                newInterval = Math.min(newInterval, polling.minInterval + 500);
+                newInterval = Math.min(newInterval, minInterval + 500);
             } else if (timeSinceLastMessage > 300000) {
                 newInterval += 1000;
             }
@@ -734,6 +766,8 @@ document.addEventListener('DOMContentLoaded', function () {
             // trừ khi đang gõ (isInputFocused đã return sớm ở nhánh trên nên không bị ảnh hưởng)
             if (!polling.isInViewport) {
                 newInterval = Math.max(newInterval, polling.viewportMaxInterval);
+            } else if (useSignal && polling.isWindowFocused) {
+                newInterval = Math.min(newInterval, signal.maxVisibleInterval);
             }
         }
 
@@ -747,7 +781,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ? Math.max(polling.maxInterval, polling.viewportMaxInterval)
             : polling.maxInterval;
 
-        return Math.max(polling.minInterval, Math.min(effectiveMaxInterval, Math.round(newInterval)));
+        return Math.max(minInterval, Math.min(effectiveMaxInterval, Math.round(newInterval)));
     }
 
     function updatePollingInterval() {
@@ -779,7 +813,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function startPolling() {
         if (polling.timer) clearInterval(polling.timer);
-        polling.timer = setInterval(fetchNewMessages, polling.interval);
+        polling.timer = setInterval(checkNewMessages, polling.interval);
     }
 
     // ===== TITLE NOTIFICATIONS =====
@@ -1244,15 +1278,159 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ===== ENHANCED FETCH FUNCTIONS WITH REQUEST MANAGEMENT =====
 
-    function fetchNewMessages() {
+    // ----- File báo hiệu (1.4.4) -----
+
+    function signalUsable() {
+        return !!signal.url && Date.now() >= signal.offUntil;
+    }
+
+    // Bỏ dùng file. remember: file sai (không chỉ lỗi tạm thời) -> nhớ 1 ngày để các trang sau
+    // không phải tự phát hiện lại từ đầu.
+    function turnOffSignal(ms, remember) {
+        signal.offUntil = Date.now() + ms;
+        signal.suspect = '';
+        signal.fails = 0;
+        signal.proven = false;
+        if (remember) {
+            try {
+                localStorage.setItem(signal.storageKey, String(signal.offUntil));
+            } catch (e) { /* localStorage bị chặn */ }
+        }
+        console.debug('Chat signal file is not used for now, asking REST directly');
+    }
+
+    // Nhận URL + token từ GET /messages. Token này được server đọc TRƯỚC khi đọc DB.
+    function adoptSignal(data, token) {
+        signal.lastRest = Date.now();
+
+        const info = data && data.signal;
+        if (!info || !info.url || !info.v) {
+            // Server không dùng file (đã tắt / không ghi được).
+            if (!token) signal.url = '';
+            return;
+        }
+
+        if (!signal.url) {
+            try {
+                const url = new URL(info.url, window.location.href);
+                // http/https lệch nhau sau proxy: theo trang đang mở. Khác tên miền (www, CDN): không dùng.
+                if (url.hostname === window.location.hostname) {
+                    url.protocol = window.location.protocol;
+                }
+                if (url.origin === window.location.origin) {
+                    signal.url = url.href;
+                    signal.offUntil = Math.max(signal.offUntil, parseInt(localStorage.getItem(signal.storageKey), 10) || 0);
+                }
+            } catch (e) {
+                signal.url = '';
+            }
+        }
+
+        signal.time = Math.max(signal.time, Number(info.t) || 0);
+        signal.ack = token || String(info.v);
+    }
+
+    function readSignal() {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), signal.timeout);
+        // Tham số luôn khác nhau + no-store: không cache nào (trình duyệt, CDN) trả bản cũ được.
+        const url = withQuery(signal.url, 't=' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+
+        return fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+            .then(response => {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            })
+            .then(value => {
+                if (!value || typeof value.v !== 'string' || !value.v) throw new Error('Bad signal file');
+                return { v: value.v, id: parseInt(value.i, 10) || 0, time: Number(value.t) || 0 };
+            })
+            .finally(() => clearTimeout(timer));
+    }
+
+    // Bao lâu thì hỏi REST 1 lần dù file không đổi.
+    function safetyInterval() {
+        // "Người đã xem" được gửi / nhận qua REST nên cần hỏi dày hơn khi khung chat đang được xem.
+        if (seenState.enabled && seenState.authPoll && !document.hidden && polling.isInViewport) {
+            if (seenState.seenId > seenState.sentId) return 3000; // vừa xem tin mới: báo sớm
+            return Date.now() - polling.lastMessageTime < 60000 ? 5000 : 30000;
+        }
+        return signal.proven ? 60000 : 30000;
+    }
+
+    // Lượt kiểm tra định kỳ: file trước, REST sau (khi cần).
+    function checkNewMessages() {
+        if (state.pendingRequests.size > 0 || signal.busy) return;
+
+        if (!signalUsable()) {
+            fetchNewMessages();
+            return;
+        }
+
+        updateSeenPosition();
+        const knownTime = signal.time;
+        const due = Date.now() - signal.lastRest >= safetyInterval();
+        signal.busy = true;
+
+        readSignal().then(value => {
+            signal.busy = false;
+            signal.fails = 0;
+
+            // Bản cũ hơn điều server đã nói (chừa 5 giây cho nhiều request ghi cùng lúc), hoặc vẫn
+            // không đổi sau khi REST đã có tin mới: có lớp cache nào đó đang giữ bản cũ.
+            if ((value.time && value.time < knownTime - 5000) || (signal.suspect && signal.suspect === value.v)) {
+                turnOffSignal(24 * 60 * 60 * 1000, true);
+                fetchNewMessages();
+                return;
+            }
+            signal.suspect = '';
+
+            if (due || value.v !== signal.ack) {
+                fetchNewMessages(value);
+                return;
+            }
+
+            // Không có gì mới: xong, không chạm tới WordPress.
+            polling.consecutiveEmptyFetches++;
+            updatePollingInterval();
+        }).catch(() => {
+            signal.busy = false;
+            signal.fails++;
+            if (signal.fails >= 2) turnOffSignal(5 * 60 * 1000, false);
+            fetchNewMessages();
+        });
+    }
+
+    // Cần lấy tin NGAY (vd: vừa gửi xong). Đang có request chạy thì xếp hàng, không bỏ qua: request
+    // đó có thể đã đọc DB trước khi tin được lưu.
+    function fetchNow() {
+        if (state.pendingRequests.size > 0) {
+            state.refetchQueued = true;
+            return;
+        }
+        fetchNewMessages();
+    }
+
+    function runQueuedFetch() {
+        if (!state.refetchQueued || state.pendingRequests.size > 0) return;
+        state.refetchQueued = false;
+        setTimeout(fetchNow, 0);
+    }
+
+    // value: nội dung file báo hiệu đọc được ngay trước đó (không có khi gọi thẳng).
+    function fetchNewMessages(value) {
         // Prevent multiple concurrent fetch requests
         if (state.pendingRequests.size > 0) {
             console.debug('Skipping fetch - request already in progress');
             return;
         }
 
+        const signalValue = value && value.v ? value : null;
+        const afterId = state.lastMessageId;
+
         updateSeenPosition();
-        const url = withRoom(withQuery(config.fetchUrl, `after_id=${state.lastMessageId}` + seenQuery()));
+        const seenSent = seenState.seenId;
+        const url = withRoom(withQuery(config.fetchUrl, `after_id=${afterId}` + (state.catchingUp ? '&limit=50' : '') + seenQuery()));
         const { promise } = createManagedRequest(url, seenRequestOptions(), 'fetch');
         
         promise
@@ -1260,7 +1438,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (failed) {
                     // Nonce cũ (page cache): bỏ nonce, poll lại ngay như khách.
                     disableSeenAuth();
-                    setTimeout(fetchNewMessages, 0);
+                    setTimeout(fetchNow, 0);
                     return null;
                 }
                 if (!response.ok) {
@@ -1272,6 +1450,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!data) return;
                 handlePinnedFromResponse(data);
                 applySeen(data.seen);
+                seenState.sentId = Math.max(seenState.sentId, seenSent);
                 if (window._initChatPinHandleResponse) window._initChatPinHandleResponse(data);
                 // Reset error counters on success
                 polling.consecutiveErrors = 0;
@@ -1283,11 +1462,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     updateConnectionStatus('connected', config.i18n.connected || 'Connected');
                 }
 
+                const previousAck = signal.ack;
+
                 if (data.success && data.messages && data.messages.length > 0) {
                     polling.consecutiveEmptyFetches = 0;
                     polling.lastMessageTime = Date.now();
                     
                     const wasAtBottom = isAtBottom();
+
+                    // Phòng đang trống (after_id = 0): server trả mới -> cũ, luôn xếp lại cũ -> mới.
+                    data.messages.sort((a, b) => parseInt(a.id, 10) - parseInt(b.id, 10));
+                    const emptyEl = messagesListEl && messagesListEl.querySelector('.init-chatbox-empty');
+                    if (emptyEl) emptyEl.remove();
 
                     // Append new messages (timestamp "x phút trước" được refresh
                     // định kỳ ở client bởi refreshVisibleTimestamps(), không cần server trả kèm)
@@ -1314,8 +1500,32 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else {
                     polling.consecutiveEmptyFetches++;
                 }
+
+                // Còn tin chưa lấy hết (vd: máy vừa thức dậy) -> lấy tiếp ngay.
+                state.catchingUp = afterId > 0 && !!data.has_more && state.lastMessageId > afterId;
+
+                // File báo tin có ID mà REST chưa thấy (vd: DB phụ chưa kịp đồng bộ): chưa xác nhận
+                // token, lượt sau hỏi lại (tối đa 5 lần).
+                const missing = !!signalValue && signalValue.id > state.lastMessageId;
+                signal.idRetries = missing ? signal.idRetries + 1 : 0;
+
+                if ((missing && signal.idRetries <= 5) || state.catchingUp) {
+                    adoptSignal(data, previousAck || '-');
+                } else {
+                    adoptSignal(data, signalValue ? signalValue.v : '');
+                    if (signalValue && data.messages && data.messages.length > 0) {
+                        if (signalValue.v === previousAck) {
+                            signal.suspect = signalValue.v; // file "không đổi" mà lại có tin: lượt sau xét lại
+                        } else {
+                            signal.proven = true;
+                        }
+                    }
+                }
+
+                if (state.catchingUp) state.refetchQueued = true;
                 
                 updatePollingInterval();
+                runQueuedFetch();
             })
             .catch(error => {
                 console.error('Fetch error:', error);
@@ -1343,6 +1553,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 
                 updatePollingInterval();
+                runQueuedFetch();
             });
     }
 
@@ -1402,6 +1613,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     loadMoreBtn.disabled = false;
                     loadMoreBtn.textContent = config.i18n.load_more || 'Load older messages';
                 }
+                runQueuedFetch();
             });
     }
 
@@ -1468,16 +1680,24 @@ document.addEventListener('DOMContentLoaded', function () {
             }, state.sendCooldown);
         }
 
-        const { promise } = createManagedRequest(config.sendUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-WP-Nonce': InitChatEngineData.nonce
-            },
-            body: JSON.stringify({ message, display_name, room: config.room, room_token: config.roomToken })
-        }, 'send');
+        const postMessage = () => {
+            const headers = { 'Content-Type': 'application/json' };
+            if (InitChatEngineData.nonce) headers['X-WP-Nonce'] = InitChatEngineData.nonce;
 
-        promise
+            return createManagedRequest(config.sendUrl, {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({ message, display_name, room: config.room, room_token: config.roomToken })
+            }, 'send').promise;
+        };
+
+        postMessage()
+            // Nonce hết hạn (tab mở hơn 1 ngày, page cache): WordPress từ chối TRƯỚC khi lưu tin nên
+            // gửi lại 1 lần là an toàn, không bao giờ bị trùng.
+            .then(response => isNonceFailure(response).then(failed => {
+                if (!failed) return response;
+                return refreshNonce().then(ok => ok ? postMessage() : response);
+            }))
             .then(response => {
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
@@ -1502,7 +1722,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     recordActivity();
 
                     // Immediate fetch new messages instead of waiting for polling
-                    setTimeout(fetchNewMessages, 100);
+                    setTimeout(fetchNow, 100);
 
                     // Auto-focus input after successful send
                     setTimeout(() => inputMsg.focus(), 50);
@@ -1530,6 +1750,32 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function isNonceFailure(response) {
+        if (response.status !== 403) return Promise.resolve(false);
+        return response.clone().json()
+            .then(body => !!(body && body.code === 'rest_cookie_invalid_nonce'))
+            .catch(() => false);
+    }
+
+    // Lấy nonce mới. Khách không cần nonce: bỏ hẳn, server kiểm tra như khách bình thường.
+    function refreshNonce() {
+        if (!parseInt(InitChatEngineData.current_user_id, 10)) {
+            InitChatEngineData.nonce = '';
+            return Promise.resolve(true);
+        }
+        if (!InitChatEngineData.ajax_url) return Promise.resolve(false);
+
+        return fetch(withQuery(InitChatEngineData.ajax_url, 'action=rest-nonce'), { credentials: 'same-origin', cache: 'no-store' })
+            .then(response => response.ok ? response.text() : '')
+            .then(text => {
+                const nonce = text.trim();
+                if (!/^[a-f0-9]{10}$/i.test(nonce)) return false; // đã đăng xuất
+                InitChatEngineData.nonce = nonce;
+                return true;
+            })
+            .catch(() => false);
+    }
+
     // ===== NETWORK STATUS MONITORING =====
 
     function handleOnlineStatus() {
@@ -1541,7 +1787,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 updateConnectionStatus('connected', config.i18n.connected || 'Back online');
                 state.connectionLost = false;
                 // Immediate fetch when back online
-                setTimeout(fetchNewMessages, 500);
+                setTimeout(fetchNow, 500);
             }
         } else {
             state.connectionLost = true;
@@ -1567,7 +1813,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Nếu polling đang bị pause hẳn (do tab ẩn quá lâu), fetch ngay và resume interval
         if (polling.isPaused) {
-            setTimeout(fetchNewMessages, 200);
+            setTimeout(checkNewMessages, 200);
         }
     });
 
@@ -1586,7 +1832,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 stopTitleBlink();
                 recordActivity();
                 // Quick fetch when tab becomes visible
-                setTimeout(fetchNewMessages, 200);
+                setTimeout(checkNewMessages, 200);
             } else {
                 updatePollingInterval();
             }
@@ -1606,7 +1852,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (polling.isInViewport) {
                 recordActivity();
                 // Fetch ngay khi chatbox vừa xuất hiện lại trong viewport, tránh cảm giác lag
-                setTimeout(fetchNewMessages, 200);
+                setTimeout(checkNewMessages, 200);
             } else {
                 updatePollingInterval();
             }
@@ -1877,6 +2123,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 handlePinnedFromResponse(data);
                 if (window._initChatPinHandleResponse) window._initChatPinHandleResponse(data);
                 if (messagesListEl) messagesListEl.innerHTML = '';
+                adoptSignal(data, '');
                 
                 if (data.success && data.messages && data.messages.length > 0) {
                     // API returns latest messages in DESC order
@@ -2138,10 +2385,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ===== CLEANUP =====
 
-    window.addEventListener('beforeunload', () => {
+    // 1.4.4: dùng pagehide thay cho beforeunload. beforeunload cũng chạy khi bấm link mailto: hay
+    // tải file (trang vẫn ở đó) -> trước đây bộ hẹn giờ bị xóa và chat đứng luôn. Quay lại trang bằng
+    // nút Back (bfcache) thì chạy lại và lấy tin ngay.
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        signal.busy = false;
+        recordActivity();
+        startPolling();
+        setTimeout(fetchNow, 100);
+    });
+
+    window.addEventListener('pagehide', () => {
         // Clear all timers
         if (polling.timer) {
             clearInterval(polling.timer);
+            polling.timer = null;
         }
         if (state.scrollStabilityTimer) {
             clearTimeout(state.scrollStabilityTimer);

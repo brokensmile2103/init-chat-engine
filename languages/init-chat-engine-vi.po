@@ -6,7 +6,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"PO-Revision-Date: 2026-11-16\n"
+"PO-Revision-Date: 2026-12-25\n"
 "Language: vi\n"
 
 msgid "A lightweight, community-focused chat system built with REST API and Vanilla JS. Embed anywhere using the [init_chatbox] shortcode."
@@ -880,3 +880,18 @@ msgstr "Khi bạn gửi tin nhắn trong khung chat, chúng tôi lưu tin nhắn
 
 msgid "Logged-in members can ask us to export or erase this data. When it is erased, your messages stay in the conversation without your name, account, IP address or browser. Messages sent as a guest are not linked to an email address, so we cannot find them for you."
 msgstr "Thành viên đã đăng nhập có thể yêu cầu xuất hoặc xoá dữ liệu này. Khi xoá, tin nhắn của bạn vẫn nằm trong cuộc trò chuyện nhưng không còn tên, tài khoản, địa chỉ IP hay trình duyệt. Tin nhắn gửi với tư cách khách không gắn với địa chỉ email nên chúng tôi không thể tìm lại cho bạn."
+
+msgid "Fast message check"
+msgstr "Kiểm tra tin mới siêu nhẹ"
+
+msgid "Turn off the fast message check"
+msgstr "Tắt kiểm tra tin mới siêu nhẹ"
+
+msgid "Browsers read a tiny static file to see if there is anything new, and only then ask WordPress for the messages. This saves a lot of CPU. The file holds no messages or names."
+msgstr "Trình duyệt đọc một file tĩnh rất nhỏ để biết có gì mới không, có mới hỏi WordPress để lấy tin. Cách này giảm tải CPU rất nhiều. File không chứa tin nhắn hay tên thành viên."
+
+msgid "Status: working"
+msgstr "Trạng thái: đang hoạt động"
+
+msgid "Status: the uploads folder is not writable, so the chat asks WordPress directly as before."
+msgstr "Trạng thái: không ghi được vào thư mục uploads, nên khung chat hỏi thẳng WordPress như trước."

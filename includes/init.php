@@ -98,6 +98,9 @@ function init_plugin_suite_chat_engine_activate() {
 function init_plugin_suite_chat_engine_deactivate() {
 	// Clear scheduled events.
 	wp_clear_scheduled_hook( 'init_chat_engine_cleanup_messages' );
+
+	// Không để lại file báo hiệu cũ (tab đang mở sẽ quay về hỏi REST).
+	init_plugin_suite_chat_engine_signal_delete_files();
 }
 
 /**
@@ -280,6 +283,9 @@ function init_plugin_suite_chat_engine_cleanup_messages() {
 	// Clean up expired bans.
 	init_plugin_suite_chat_engine_cleanup_expired_bans();
 
+	// 1.4.4: file báo hiệu của phòng không có gì mới trong 30 ngày (tự tạo lại khi cần).
+	init_plugin_suite_chat_engine_signal_delete_files( 30 * DAY_IN_SECONDS );
+
 	// Update cleanup stats.
 	init_plugin_suite_chat_engine_update_stat( 'last_cleanup', current_time( 'mysql' ) );
 
@@ -313,6 +319,42 @@ function init_plugin_suite_chat_engine_trim_room( $room, $max_messages ) {
 		return false;
 	}
 
+	$excess = $total - $max_messages;
+
+	// 1.4.4: thường chỉ dư 1 tin (mỗi lần gửi khi phòng đã đầy). Lấy ID từ index rồi UPDATE đúng
+	// các dòng đó, vì UPDATE ... ORDER BY ... LIMIT khiến MySQL sắp xếp và khóa hàng ngàn dòng.
+	if ( $excess <= 500 ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT id FROM {$wpdb->prefix}init_chatbox_msgs 
+                 WHERE room = %s AND is_deleted = 0 
+                 ORDER BY id ASC 
+                 LIMIT %d",
+				$room,
+				$excess
+			)
+		);
+
+		if ( ! $ids ) {
+			return false;
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders chỉ gồm chuỗi '%d' do code tự sinh, giá trị thật được bind qua prepare().
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->prefix}init_chatbox_msgs SET is_deleted = 1 WHERE id IN ( {$placeholders} )",
+				$ids
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+
+		return true;
+	}
+
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query(
 		$wpdb->prepare(
@@ -322,7 +364,7 @@ function init_plugin_suite_chat_engine_trim_room( $room, $max_messages ) {
              ORDER BY id ASC 
              LIMIT %d",
 			$room,
-			$total - $max_messages
+			$excess
 		)
 	);
 
@@ -951,10 +993,19 @@ function init_plugin_suite_chat_engine_delete_all_messages() {
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query( 'START TRANSACTION' );
 
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+	$next_id = 1 + (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table_name}" );
+
 	try {
-		// Truncate bảng message — nhanh, sạch, reset AUTO_INCREMENT.
+		// Truncate bảng message — nhanh, sạch.
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$wpdb->query( "TRUNCATE TABLE {$table_name}" );
+
+		// 1.4.4: ID tin mới tiếp tục tăng thay vì quay về 1. Trình duyệt đang mở chỉ hỏi tin có ID
+		// lớn hơn tin cuối đang hiện, nên nếu ID quay về 1 thì các tab đó không nhận được tin mới
+		// cho tới khi tải lại trang.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$wpdb->query( $wpdb->prepare( "ALTER TABLE {$table_name} AUTO_INCREMENT = %d", $next_id ) );
 
 		// Reset các thống kê liên quan.
 		$default_stats = array(
@@ -1110,6 +1161,7 @@ function init_plugin_suite_chat_engine_pin_message( int $message_id ) {
 
 	// Xoá cache.
 	wp_cache_delete( init_plugin_suite_chat_engine_room_key( 'pinned_message', $room ), 'init_chat_engine' );
+	init_plugin_suite_chat_engine_clear_frontend_message_cache( $room );
 
 	if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
         // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
@@ -1142,6 +1194,7 @@ function init_plugin_suite_chat_engine_unpin_message( $room = '' ) {
 	init_plugin_suite_chat_engine_update_stat( init_plugin_suite_chat_engine_room_key( 'pinned_message_snapshot', $room ), '' );
 
 	wp_cache_delete( init_plugin_suite_chat_engine_room_key( 'pinned_message', $room ), 'init_chat_engine' );
+	init_plugin_suite_chat_engine_clear_frontend_message_cache( $room );
 
 	return true;
 }
@@ -1222,19 +1275,21 @@ function init_plugin_suite_chat_engine_unpin_all_rooms() {
  * @return array|null
  */
 function init_plugin_suite_chat_engine_get_pinned_message( $room = '' ) {
-	$room        = (string) $room;
-	$cache_group = 'init_chat_engine';
-	$cache_key   = init_plugin_suite_chat_engine_room_key( 'pinned_message', $room );
-	$cached      = wp_cache_get( $cache_key, $cache_group );
+	$room      = (string) $room;
+	$cache_key = init_plugin_suite_chat_engine_room_key( 'pinned_message', $room );
+	// 1.4.4: kèm generation token như cache tin nhắn. Trước đây 1 request đọc tin ghim cũ nhưng
+	// ghi cache SAU khi admin vừa đổi ghim sẽ làm banner cũ kẹt lại tới 5 phút.
+	$cache_gen = init_plugin_suite_chat_engine_get_frontend_cache_gen( $room );
+	$cached    = init_plugin_suite_chat_engine_get_frontend_cache( $cache_key, $cache_gen );
 
-	if ( false !== $cached ) {
-		return $cached ? $cached : null; // false = cache miss, '' = no pin.
+	if ( null !== $cached ) {
+		return $cached ? $cached : null; // null = cache miss, '' = no pin.
 	}
 
 	$pinned_id = init_plugin_suite_chat_engine_get_stat( init_plugin_suite_chat_engine_room_key( 'pinned_message_id', $room ), '' );
 
 	if ( empty( $pinned_id ) ) {
-		wp_cache_set( $cache_key, '', $cache_group, 5 * MINUTE_IN_SECONDS );
+		init_plugin_suite_chat_engine_set_frontend_cache( $cache_key, '', $cache_gen, 5 * MINUTE_IN_SECONDS );
 		return null;
 	}
 
@@ -1243,7 +1298,7 @@ function init_plugin_suite_chat_engine_get_pinned_message( $room = '' ) {
 	if ( ! empty( $snapshot_json ) ) {
 		$data = json_decode( $snapshot_json, true );
 		if ( $data ) {
-			wp_cache_set( $cache_key, $data, $cache_group, 5 * MINUTE_IN_SECONDS );
+			init_plugin_suite_chat_engine_set_frontend_cache( $cache_key, $data, $cache_gen, 5 * MINUTE_IN_SECONDS );
 			return $data;
 		}
 	}
@@ -1268,6 +1323,6 @@ function init_plugin_suite_chat_engine_get_pinned_message( $room = '' ) {
 		return null;
 	}
 
-	wp_cache_set( $cache_key, $msg, $cache_group, 5 * MINUTE_IN_SECONDS );
+	init_plugin_suite_chat_engine_set_frontend_cache( $cache_key, $msg, $cache_gen, 5 * MINUTE_IN_SECONDS );
 	return $msg;
 }

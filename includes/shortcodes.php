@@ -201,6 +201,7 @@ function init_plugin_suite_chat_engine_enqueue_assets( $atts = array() ) {
 		'rest_url'             => rest_url( INIT_PLUGIN_SUITE_CHAT_ENGINE_NAMESPACE . '/messages' ),
 		'send_url'             => rest_url( INIT_PLUGIN_SUITE_CHAT_ENGINE_NAMESPACE . '/send' ),
 		'nonce'                => wp_create_nonce( 'wp_rest' ),
+		'ajax_url'             => admin_url( 'admin-ajax.php', 'relative' ),
 		'current_user'         => $current_user->exists() ? $current_user->display_name : '',
 		'current_user_id'      => $current_user->exists() ? $current_user->ID : 0,
 		'user_avatar'          => $current_user->exists() ? get_avatar_url( $current_user->ID, array( 'size' => 64 ) ) : '',

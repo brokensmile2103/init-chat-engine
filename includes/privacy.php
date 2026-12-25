@@ -407,6 +407,7 @@ function init_plugin_suite_chat_engine_privacy_fix_pins( array $rooms, array $id
 		}
 
 		wp_cache_delete( init_plugin_suite_chat_engine_room_key( 'pinned_message', $room ), 'init_chat_engine' );
+		init_plugin_suite_chat_engine_clear_frontend_message_cache( $room );
 	}
 }
 

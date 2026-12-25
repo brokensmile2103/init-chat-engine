@@ -209,8 +209,9 @@ function init_plugin_suite_chat_engine_sanitize_security_settings( $input ) {
 function init_plugin_suite_chat_engine_sanitize_advanced_settings( $input ) {
 	$sanitized = array();
 
-	$sanitized['disable_css'] = ! empty( $input['disable_css'] ) ? 1 : 0;
-	$sanitized['custom_css']  = isset( $input['custom_css'] ) ? wp_strip_all_tags( $input['custom_css'] ) : '';
+	$sanitized['disable_css']    = ! empty( $input['disable_css'] ) ? 1 : 0;
+	$sanitized['disable_signal'] = ! empty( $input['disable_signal'] ) ? 1 : 0;
+	$sanitized['custom_css']     = isset( $input['custom_css'] ) ? wp_strip_all_tags( $input['custom_css'] ) : '';
 
 	return $sanitized;
 }
@@ -621,6 +622,30 @@ function init_plugin_suite_chat_engine_render_advanced_settings( $settings ) {
 								name="init_chat_advanced_settings[custom_css]" 
 								rows="10" cols="50" class="large-text code"><?php echo esc_textarea( $custom_css ); ?></textarea>
 					<p class="description"><?php esc_html_e( 'Add custom CSS styles for the chatbox. This will be added to the page when the shortcode is used.', 'init-chat-engine' ); ?></p>
+				</fieldset>
+			</td>
+		</tr>
+
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Fast message check', 'init-chat-engine' ); ?></th>
+			<td>
+				<fieldset>
+					<label for="init_plugin_suite_chat_engine_disable_signal">
+						<input type="checkbox" id="init_plugin_suite_chat_engine_disable_signal" 
+								name="init_chat_advanced_settings[disable_signal]" 
+								value="1" <?php checked( ! empty( $settings['disable_signal'] ), true ); ?>>
+						<?php esc_html_e( 'Turn off the fast message check', 'init-chat-engine' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Browsers read a tiny static file to see if there is anything new, and only then ask WordPress for the messages. This saves a lot of CPU. The file holds no messages or names.', 'init-chat-engine' ); ?></p>
+					<?php if ( init_plugin_suite_chat_engine_signal_enabled() ) : ?>
+						<p>
+							<?php if ( init_plugin_suite_chat_engine_signal_payload( '' ) ) : ?>
+								<strong><?php esc_html_e( 'Status: working', 'init-chat-engine' ); ?></strong>
+							<?php else : ?>
+								<strong><?php esc_html_e( 'Status: the uploads folder is not writable, so the chat asks WordPress directly as before.', 'init-chat-engine' ); ?></strong>
+							<?php endif; ?>
+						</p>
+					<?php endif; ?>
 				</fieldset>
 			</td>
 		</tr>
