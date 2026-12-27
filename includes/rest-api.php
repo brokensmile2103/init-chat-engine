@@ -373,8 +373,7 @@ function init_plugin_suite_chat_engine_get_messages( WP_REST_Request $request ) 
 
     // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-	$settings        = init_plugin_suite_chat_engine_get_all_settings();
-	$show_avatars    = ! empty( $settings['show_avatars'] );
+	$show_avatars    = ! empty( init_plugin_suite_chat_engine_get_setting( 'show_avatars', 1 ) );
 	$current_user_id = is_user_logged_in() ? get_current_user_id() : 0;
 
 	/**
@@ -765,12 +764,12 @@ function init_plugin_suite_chat_engine_get_user_status( WP_REST_Request $request
 			'expires_at' => isset( $ban_check->expires_at ) ? $ban_check->expires_at : null,
 		) : null,
 		'settings'     => array(
-			'show_avatars'         => ! empty( $settings['show_avatars'] ),
-			'show_timestamps'      => ! empty( $settings['show_timestamps'] ),
+			'show_avatars'         => ! empty( init_plugin_suite_chat_engine_get_setting( 'show_avatars', 1 ) ),
+			'show_timestamps'      => ! empty( init_plugin_suite_chat_engine_get_setting( 'show_timestamps', 1 ) ),
 			'enable_notifications' => ! empty( $settings['enable_notifications'] ),
 			'enable_sounds'        => ! empty( $settings['enable_sounds'] ),
 			'max_message_length'   => isset( $settings['max_message_length'] ) ? (int) $settings['max_message_length'] : 500,
-			'rate_limit'           => isset( $settings['rate_limit'] ) ? (int) $settings['rate_limit'] : 10,
+			'rate_limit'           => (int) init_plugin_suite_chat_engine_get_setting( 'rate_limit', 60 ),
 		),
 	);
 

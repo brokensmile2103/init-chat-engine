@@ -4,7 +4,7 @@ Tags: chat, community, realtime, shortcode, lightweight
 Requires at least: 5.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.4
+Stable tag: 1.4.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,6 +17,8 @@ Init Chat Engine is a clean and minimal frontend chatbox plugin, designed for ho
 This plugin is the core user system behind the [Init Plugin Suite](https://en.inithtml.com/init-plugin-suite-minimalist-powerful-and-free-wordpress-plugins/) – optimized for frontend-first interaction, extensibility, and real-time gamification.
 
 GitHub repository: [https://github.com/brokensmile2103/init-chat-engine](https://github.com/brokensmile2103/init-chat-engine)
+
+Documentation: [https://folio.inithtml.com/en/init-chat-engine](https://folio.inithtml.com/en/init-chat-engine)
 
 **Key Features:**
 
@@ -64,7 +66,7 @@ Perfect for community-based sites, forums, fanpages, manga readers, SaaS dashboa
 
 1. Upload the plugin to the `/wp-content/plugins/` directory.
 2. Activate the plugin through the 'Plugins' menu in WordPress.
-3. Configure settings under `Settings → Chat Engine`.
+3. Configure settings under `Chat Engine → Settings`.
 4. Add the `[init_chatbox]` shortcode anywhere you want the chatbox to appear.
 5. Optional: Visit `Chat Engine → Management` to moderate messages and users.
 
@@ -208,6 +210,13 @@ Yes (since 1.3.9). Add the `room` attribute: `[init_chatbox room="vip"]`. Rooms 
 Chat messages are stored in your WordPress database in the `wp_init_chatbox_msgs` table. Use any WordPress backup plugin or database backup tool.
 
 == Changelog ==
+
+= 1.4.5 – December 27, 2026 =
+- Fix: on sites that never saved the Security tab, the settings page showed a limit of 60 messages per minute but only 10 were allowed. The default is now 60 everywhere. Saved values are not affected
+- Fix: on sites that never saved the Basic tab, "Show user avatars" and "Show message timestamps" were ticked on the settings page but turned off in the chatbox. They are now on by default everywhere, as shown. Saved values are not affected
+- Fix: the `data-show-avatars` and `data-show-timestamps` attributes of the chatbox were always `false` unless set in the shortcode. They now follow the settings
+- Readme: corrected the path to the settings page and added a link to the documentation
+- No changes to the database, the REST API fields or the translations
 
 = 1.4.4 – December 25, 2026 =
 - New: **Fast message check**. When a room changes, the plugin writes a new token to a tiny static JSON file. Browsers read that file first and only call the REST API when it changed, so idle chat tabs no longer start WordPress every few seconds. In our test, one idle tab went from 11 REST requests in 65 seconds to 1, and new messages arrived about a second sooner

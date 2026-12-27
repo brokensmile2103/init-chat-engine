@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', function () {
         enableNotifications: InitChatEngineData.enable_notifications,
         enableSounds: InitChatEngineData.enable_sounds,
         maxMessageLength: InitChatEngineData.max_message_length || 500,
-        rateLimit: InitChatEngineData.rate_limit || 10,
+        rateLimit: InitChatEngineData.rate_limit || 60,
         // Phòng chat (1.3.9): '' = phòng mặc định. room_token là chữ ký do server
         // in sẵn vào trang, bắt buộc phải gửi kèm khi dùng phòng riêng.
         room: InitChatEngineData.room || '',

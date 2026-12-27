@@ -43,14 +43,14 @@ if ( isset( $atts['title'] ) && ! empty( $atts['title'] ) ) {
 }
 
 // Check if features are enabled (only use existing settings).
-$show_avatars    = isset( $settings['show_avatars'] ) ? (bool) $settings['show_avatars'] : true;
-$show_timestamps = isset( $settings['show_timestamps'] ) ? (bool) $settings['show_timestamps'] : true;
+$show_avatars    = ! empty( init_plugin_suite_chat_engine_get_setting( 'show_avatars', 1 ) );
+$show_timestamps = ! empty( init_plugin_suite_chat_engine_get_setting( 'show_timestamps', 1 ) );
 
-// Override with shortcode attributes if provided.
-if ( isset( $atts['show_avatars'] ) ) {
+// Override with shortcode attributes if provided (an empty attribute means "use the setting").
+if ( ! empty( $atts['show_avatars'] ) ) {
 	$show_avatars = filter_var( $atts['show_avatars'], FILTER_VALIDATE_BOOLEAN );
 }
-if ( isset( $atts['show_timestamps'] ) ) {
+if ( ! empty( $atts['show_timestamps'] ) ) {
 	$show_timestamps = filter_var( $atts['show_timestamps'], FILTER_VALIDATE_BOOLEAN );
 }
 

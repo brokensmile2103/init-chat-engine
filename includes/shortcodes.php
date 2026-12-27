@@ -189,13 +189,14 @@ function init_plugin_suite_chat_engine_enqueue_assets( $atts = array() ) {
 	$room_config   = init_plugin_suite_chat_engine_get_room_config( $room );
 
 	// Override settings with shortcode attributes if provided.
+	// 1.4.5: chưa lưu Settings lần nào thì mặc định bật, đúng như form Settings hiển thị.
 	$show_avatars = ! empty( $atts['show_avatars'] ) ?
 		filter_var( $atts['show_avatars'], FILTER_VALIDATE_BOOLEAN ) :
-		! empty( $settings['show_avatars'] );
+		! empty( init_plugin_suite_chat_engine_get_setting( 'show_avatars', 1 ) );
 
 	$show_timestamps = ! empty( $atts['show_timestamps'] ) ?
 		filter_var( $atts['show_timestamps'], FILTER_VALIDATE_BOOLEAN ) :
-		! empty( $settings['show_timestamps'] );
+		! empty( init_plugin_suite_chat_engine_get_setting( 'show_timestamps', 1 ) );
 
 	$localized_data = array(
 		'rest_url'             => rest_url( INIT_PLUGIN_SUITE_CHAT_ENGINE_NAMESPACE . '/messages' ),
@@ -213,7 +214,7 @@ function init_plugin_suite_chat_engine_enqueue_assets( $atts = array() ) {
 		'show_avatars'         => $show_avatars,
 		'show_timestamps'      => $show_timestamps,
 		'max_message_length'   => isset( $settings['max_message_length'] ) ? (int) $settings['max_message_length'] : 500,
-		'rate_limit'           => isset( $settings['rate_limit'] ) ? (int) $settings['rate_limit'] : 60,
+		'rate_limit'           => (int) init_plugin_suite_chat_engine_get_setting( 'rate_limit', 60 ),
 		'is_admin'             => current_user_can( 'manage_options' ),
 		'favicon'              => esc_url( $site_icon_url ),
 		'theme'                => ! empty( $atts['theme'] ) ? sanitize_text_field( $atts['theme'] ) : 'default',

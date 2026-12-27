@@ -925,7 +925,8 @@ function init_plugin_suite_chat_engine_check_rate_limit( $user_ip, $user_id = nu
 
 	// Đọc đúng option mà trang Settings lưu (trước 1.3.8 đọc nhầm option cũ nên giá
 	// trị admin cấu hình bị bỏ qua, luôn dùng mặc định 10 tin/phút).
-	$rate_limit = (int) init_plugin_suite_chat_engine_get_setting( 'rate_limit', 10 ); // messages per minute.
+	// 1.4.5: mặc định 60, đúng với giá trị form Settings hiển thị khi chưa lưu lần nào (trước đây là 10).
+	$rate_limit = (int) init_plugin_suite_chat_engine_get_setting( 'rate_limit', 60 ); // messages per minute.
 	if ( $rate_limit < 1 ) {
 		$rate_limit = 1;
 	}

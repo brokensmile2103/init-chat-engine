@@ -325,8 +325,8 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
 	$max_message_length   = isset( $settings['max_message_length'] ) ? (int) $settings['max_message_length'] : 500;
 	$enable_notifications = ! empty( $settings['enable_notifications'] );
 	$enable_sounds        = ! empty( $settings['enable_sounds'] );
-	$show_avatars         = isset( $settings['show_avatars'] ) ? $settings['show_avatars'] : 1;
-	$show_timestamps      = isset( $settings['show_timestamps'] ) ? $settings['show_timestamps'] : 1;
+	$show_avatars         = init_plugin_suite_chat_engine_get_setting( 'show_avatars', 1 );
+	$show_timestamps      = init_plugin_suite_chat_engine_get_setting( 'show_timestamps', 1 );
 	$own_messages_right   = ! empty( $settings['own_messages_right'] );
 	$seen_receipts        = ! empty( $settings['seen_receipts'] );
 	$seen_max_avatars     = isset( $settings['seen_max_avatars'] ) ? (int) $settings['seen_max_avatars'] : 5;
@@ -471,7 +471,7 @@ function init_plugin_suite_chat_engine_render_basic_settings( $settings ) {
  * @return void
  */
 function init_plugin_suite_chat_engine_render_security_settings( $settings ) {
-	$rate_limit           = isset( $settings['rate_limit'] ) ? (int) $settings['rate_limit'] : 60;
+	$rate_limit           = (int) init_plugin_suite_chat_engine_get_setting( 'rate_limit', 60 );
 	$enable_word_filter   = ! empty( $settings['enable_word_filter'] );
 	$blocked_words        = isset( $settings['blocked_words'] ) ? $settings['blocked_words'] : '';
 	$cleanup_days         = isset( $settings['cleanup_days'] ) ? (int) $settings['cleanup_days'] : 30;
